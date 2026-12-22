@@ -1,0 +1,76 @@
+<p align="center">
+  <img src="public/logo.png" width="108" height="108" alt="">
+</p>
+
+<h1 align="center">RepublicSex</h1>
+
+<p align="center">
+  在 Mac 上看短剧。把正在播放的剧集缩成小窗，边看边挑下一部。
+</p>
+
+<p align="center">
+  <a href="README.en.md">English</a> ·
+  <a href="#在-mac-上运行">从源码运行</a> ·
+  <a href="docs/README.md">文档</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/issues/new/choose">反馈问题</a>
+</p>
+
+![深色主播放器，右侧为播放列表，底部为悬浮控制条](docs/assets/player.jpg)
+
+**RepublicSex 0.0.1** 是面向 macOS 的第三方短剧播放器，使用 Tauri 2、React、TypeScript 和 Rust 开发。当前提供源码，已在 Apple Silicon Mac 上验证构建、启动和播放。
+
+第三方内容服务包含成人内容，仅供成年人使用。仓库不托管影片。文档截图使用本地演示素材，片名、评分和观看记录均为示例。
+
+## 边看边选
+
+在首页播放时，点击控制条上的 **悬浮小窗**，就能打开分类页并继续观看。拖动小窗底栏可以移动它，点击还原图标会回到原来的剧集和播放位置。想把视频放到其他应用上方，可以使用旁边的系统画中画按钮。
+
+![浅色分类页，右下角的小窗继续播放当前剧集](docs/assets/floating.jpg)
+
+| 想做什么 | 操作 |
+| --- | --- |
+| 找新剧 | 首页选择「最新」，或进入分类查看原创、专题和最近更新 |
+| 换一批内容 | 选择「随机」，打开「未看过」可以过滤本机最近 80 部作品的观看记录 |
+| 查看榜单 | 切换热播榜、推荐榜和飙升榜。官网热播页不可用时，会明确标注「备用榜单」 |
+| 接着上次看 | 打开「我的片库」，从历史记录或收藏中选择作品，恢复集数和进度 |
+| 专心观看 | 影院模式收起片单，保留播放控制。全屏模式进一步隐藏窗口界面 |
+
+### 键盘操作
+
+| 按键 | 功能 | 按键 | 功能 |
+| --- | --- | --- | --- |
+| <kbd>Space</kbd> | 播放或暂停 | <kbd>M</kbd> | 开关声音 |
+| <kbd>←</kbd> / <kbd>→</kbd> | 后退或前进 5 秒 | <kbd>↑</kbd> / <kbd>↓</kbd> | 上一部或下一部 |
+| <kbd>E</kbd> | 打开选集 | <kbd>C</kbd> | 打开评论 |
+| <kbd>T</kbd> | 切换影院模式 | <kbd>F</kbd> | 切换全屏 |
+| <kbd>/</kbd> | 搜索 | <kbd>Esc</kbd> | 关闭面板或返回 |
+
+## 在 Mac 上运行
+
+准备好 Xcode 命令行工具、Rust stable、Node.js 22.12 或更新版本和 pnpm 10。
+
+```sh
+git clone https://github.com/Orxooo/RepublicSex.git
+cd RepublicSex
+pnpm install --frozen-lockfile
+pnpm app:dev
+```
+
+构建本地应用请执行 `pnpm app:build --bundles app`。默认输出到 `src-tauri/target/release/bundle/macos/RepublicSex.app`。本机构建使用临时签名，尚未经过 Apple 公证。
+
+其他平台的构建入口、工具要求和验证范围见[开发与测试](docs/development.md)。在浏览器里运行 `pnpm dev` 可以检查前端测试页，实际播放需要 Tauri 的原生接口。
+
+## 数据与反馈
+
+观看进度、搜索记录和偏好保存在本机。登录后，第三方服务的会话令牌以明文保存在应用数据目录。提交问题时请勿附上 `session.json`、带签名的播放地址或未经检查的完整日志。
+
+- [播放诊断](docs/playback-diagnostics.md) · [安全与本地数据](docs/security.md)
+- [文档与源码导航](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [问题反馈](https://github.com/Orxooo/RepublicSex/issues/new/choose)
+
+## 来源与许可
+
+RepublicSex 基于 [Minireel/HGhub](https://github.com/Minireel/HGhub) 的 [Apple 平台增强版](https://github.com/LNPANDY/HGhub-MacOS-iOS-Version) 继续开发。播放与线路切换参考了 [vps1986/hghub-clone](https://github.com/vps1986/hghub-clone)。界面图标来自 [Phosphor Icons](src/licenses/phosphor-icons.txt)。
+
+源码采用 [PolyForm Noncommercial 1.0.0](LICENSE)，仅限非商业用途。分发时请附带许可条款或其网址，并保留[原始署名](docs/upstreams.md)。
+
+> Required Notice: Copyright (c) 2026 HGhub contributors (https://github.com/Minireel/HGhub)

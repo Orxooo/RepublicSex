@@ -1,0 +1,41 @@
+name: 问题反馈
+description: 报告播放、内容加载或界面异常
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: 请勿上传账号、会话文件、带签名的播放链接或未经脱敏的完整日志。
+  - type: input
+    id: environment
+    attributes:
+      label: 使用环境
+      placeholder: 系统版本、芯片、应用版本或提交编号
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 问题位置
+      options:
+        - 播放、拖动或切集
+        - 悬浮小窗或全屏
+        - 首页、分类、榜单或搜索
+        - 片库或设置
+        - 构建与安装
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 如何复现
+      description: 从打开哪个页面开始，到问题出现为止，请按顺序说明操作。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 实际表现与预期结果
+      description: 播放异常请补充是否只在特定集数或时间点出现。
+    validations:
+      required: true

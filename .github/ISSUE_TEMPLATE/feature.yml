@@ -1,0 +1,18 @@
+name: 功能建议
+description: 描述想改善的使用体验
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景
+      description: 你在什么设备上进行什么操作？目前遇到了什么不便？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 希望如何改善
+      description: 请说明改动后怎样操作，以及怎样判断问题已经解决。
+    validations:
+      required: true

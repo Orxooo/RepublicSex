@@ -32,3 +32,10 @@ downloads/
 
 # Agent instructions (local)
 AGENTS.md
+
+# Local tooling and generated bundles
+.serena/
+*.dmg
+*.ipa
+*.apk
+*.app/
