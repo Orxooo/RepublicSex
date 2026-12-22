@@ -1,0 +1,87 @@
+name: Build RepublicSex for Android
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK and NDK components
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+          "$SDKM" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          echo "NDK_HOME=$SDK/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          ls "$SDK/ndk"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: android
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Initialize the Android project
+        run: pnpm tauri android init --ci
+
+      - name: Build APKs by ABI
+        run: pnpm tauri android build --ci --apk --split-per-abi --target aarch64 armv7 x86_64
+
+      - name: Sign and verify APKs
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Missing ANDROID_KEY_BASE64}" "${KEY_ALIAS:?Missing ANDROID_KEY_ALIAS}"
+          : "${STORE_PASSWORD:?Missing ANDROID_KEYSTORE_PASSWORD}" "${KEY_PASSWORD:?Missing ANDROID_KEY_PASSWORD}"
+          ks="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$ks"
+          signer="$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
+          version=$(node -p "require('./package.json').version")
+          mkdir -p artifacts
+          cp LICENSE src/licenses/phosphor-icons.txt artifacts/
+          while IFS= read -r -d '' apk; do
+            abi=$(basename "$(dirname "$(dirname "$apk")")")
+            out="artifacts/RepublicSex_${version}_${abi}.apk"
+            "$signer" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+              --v4-signing-enabled false --out "$out" "$apk"
+            "$signer" verify "$out"
+          done < <(find src-tauri/gen/android/app/build/outputs/apk -name '*-release*.apk' -print0)
+          compgen -G 'artifacts/*.apk' > /dev/null || { echo '::error::No release APKs found'; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RepublicSex-Android
+          path: artifacts/*
+          if-no-files-found: error
