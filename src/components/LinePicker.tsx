@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api, hostOf, isMobile, type LineItem, type LineProbe, type LineState } from "../api";
 import { useStore } from "../store";
 import { Modal, Sheet } from "./ui";
-import { ICheck, IClose, IRefresh, ISettings } from "../icons";
+import { ICheck, IClose, IRefresh, IBoltF } from "../icons";
 
 type ProbeMap = Record<string, LineProbe>;
 
@@ -13,21 +13,21 @@ function Row({ item, current, probe, busy, disabled, onPick, onProbe }: {
   onPick: (url: string) => void; onProbe: (url: string) => void;
 }) {
   return (
-    <div className={`flex items-center gap-2 px-3.5 py-2.5 ${current ? "bg-s3/70" : ""}`}>
+    <div className={`flex items-center gap-2 px-3.5 py-3 ${current ? "bg-primary/10" : ""}`}>
       <button onClick={() => onPick(item.url)} disabled={disabled} className="flex-1 min-w-0 text-left pressable disabled:opacity-60">
-        <div className="flex items-center gap-1.5 text-[12.5px] text-on">
+        <div className="flex items-center gap-1.5 text-sm text-on">
           <span className="truncate">{item.name || item.host || hostOf(item.url)}</span>
           {current && <ICheck size={13} className="text-mint shrink-0" />}
         </div>
-        <div className="text-[10.5px] text-mut truncate mt-0.5">{item.url}</div>
+        <div className="text-xs text-mut truncate mt-0.5">{item.url}</div>
       </button>
       <span
         title={probe ? (probe.error || (probe.status ? `HTTP ${probe.status}` : "")) : ""}
-        className={`text-[10.5px] tabular-nums shrink-0 ${probe ? (probe.ok ? "text-mint" : "text-danger") : "text-dim"}`}>
+        className={`text-xs tabular-nums shrink-0 ${probe ? (probe.ok ? "text-mint" : "text-danger") : "text-dim"}`}>
         {busy ? "…" : probe ? (probe.ok ? `${probe.ms}ms` : probe.status ? `HTTP ${probe.status}` : "失败") : "—"}
       </span>
       <button onClick={() => onProbe(item.url)} disabled={busy || disabled}
-        className="shrink-0 h-7 px-2.5 rounded-(--r-sm) bg-s4 text-[11px] text-on/80 pressable disabled:opacity-50">检测</button>
+        className="shrink-0 h-8 px-2.5 rounded-[9px] bg-s4 text-[11px] text-on/80 pressable disabled:opacity-50">检测</button>
     </div>
   );
 }
@@ -117,26 +117,26 @@ export default function LinePicker({ open, onClose }: { open: boolean; onClose: 
   const busyAll = !!probing || !!switching;
 
   const body = (
-    <div className="flex flex-col min-h-0" style={{ maxHeight: isMobile ? "74vh" : "min(72vh, 620px)" }}>
-      <div className="shrink-0 flex items-center gap-2 px-4 pt-3 pb-2">
-        <span className="w-8 h-8 rounded-full bg-s3 flex items-center justify-center text-primary"><ISettings size={16} /></span>
+    <div className="lib-lines flex flex-col min-h-0" style={{ maxHeight: isMobile ? "74vh" : "min(72vh, 620px)" }}>
+      <div className="shrink-0 flex items-center gap-2 px-5 pt-5 pb-4">
+        <span className="lib-setting-symbol"><IBoltF size={18} /></span>
         <div className="flex-1 min-w-0">
-          <div className="text-[14px] font-bold text-on leading-tight">线路</div>
-          <div className="text-[10.5px] text-mut mt-0.5 truncate">当前：{state ? hostOf(state.base) : "读取中…"}</div>
+          <div className="text-xl font-bold text-on leading-tight">播放线路</div>
+          <div className="text-xs text-mut mt-0.5 truncate">当前：{state ? hostOf(state.base) : "读取中…"}</div>
         </div>
-        <button onClick={onClose} aria-label="关闭" className="w-8 h-8 rounded-full bg-s3/80 flex items-center justify-center text-mut pressable"><IClose size={16} /></button>
+        <button onClick={onClose} aria-label="关闭" className="lib-icon-btn"><IClose size={16} /></button>
       </div>
 
-      <div className="flex-1 scroll-y px-3 pb-4">
+      <div className="flex-1 scroll-y px-5 pb-5">
         <div className="flex items-center gap-2 px-1 mt-1 mb-1.5">
-          <span className="text-[10.5px] font-semibold text-dim tracking-wide">固定线路</span>
-          <span className="text-[10px] text-dim">需代理 / 非大陆网络</span>
+          <span className="text-[13px] font-semibold text-on">固定线路</span>
+          <span className="text-[11px] text-dim">支持登录</span>
           <button onClick={() => probe(fixed, "fixed")} disabled={busyAll || !fixed.length}
-            className="ml-auto text-[10.5px] text-primary pressable disabled:opacity-50">
+            className="ml-auto text-xs text-primary pressable disabled:opacity-50">
             {probing === "fixed" ? "检测中…" : "全部检测"}
           </button>
         </div>
-        <div className="rounded-(--r-md) bg-s2 divide-y divide-s3 overflow-hidden">
+        <div className="rounded-[16px] bg-s2 divide-y divide-s3 overflow-hidden">
           {fixed.map((it) => (
             <Row key={it.url} item={it} current={state?.base === it.url} probe={probes[it.url]}
               busy={probing === it.url} disabled={busyAll} onPick={pick} onProbe={(u) => probe([{ url: u }], u)} />
@@ -145,14 +145,14 @@ export default function LinePicker({ open, onClose }: { open: boolean; onClose: 
         </div>
 
         <div className="flex items-center gap-2 px-1 mt-4 mb-1.5">
-          <span className="text-[10.5px] font-semibold text-dim tracking-wide">备用线路</span>
-          <span className="text-[10px] text-dim">参考项目提供 · 仅游客</span>
+          <span className="text-[13px] font-semibold text-on">备用线路</span>
+          <span className="text-[11px] text-dim">仅游客</span>
           <button onClick={() => probe(fallback, "fallback")} disabled={busyAll || !fallback.length}
-            className="ml-auto text-[10.5px] text-primary pressable disabled:opacity-50">
+            className="ml-auto text-xs text-primary pressable disabled:opacity-50">
             {probing === "fallback" ? "检测中…" : "全部检测"}
           </button>
         </div>
-        <div className="rounded-(--r-md) bg-s2 divide-y divide-s3 overflow-hidden">
+        <div className="rounded-[16px] bg-s2 divide-y divide-s3 overflow-hidden">
           {fallback.map((it) => (
             <Row key={it.url} item={it} current={state?.base === it.url} probe={probes[it.url]}
               busy={probing === it.url} disabled={busyAll} onPick={pick} onProbe={(u) => probe([{ url: u }], u)} />
@@ -160,32 +160,32 @@ export default function LinePicker({ open, onClose }: { open: boolean; onClose: 
         </div>
 
         <div className="flex items-center gap-2 px-1 mt-4 mb-1.5">
-          <span className="text-[10.5px] font-semibold text-dim tracking-wide">自定义线路</span>
-          <span className="text-[10px] text-dim">仅游客</span>
+          <span className="text-[13px] font-semibold text-on">自定义线路</span>
+          <span className="text-[11px] text-dim">仅游客</span>
         </div>
-        <div className="flex gap-2 rounded-(--r-md) bg-s2 p-2">
+        <div className="flex gap-2 rounded-[16px] bg-s2 p-2">
           <input aria-label="自定义线路地址" type="url" value={customUrl}
             onChange={(event) => setCustomUrl(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Enter" && customUrl.trim() && !busyAll) void pick(customUrl.trim()); }}
-            placeholder="https://example.com" className="flex-1 min-w-0 h-8 rounded-(--r-sm) bg-s4 px-2.5 text-[11px] text-on outline-none focus:ring-2 focus:ring-[var(--p-primary)]" />
+            placeholder="https://example.com" className="flex-1 min-w-0 h-9 rounded-[9px] bg-s4 px-2.5 text-[11px] text-on outline-none focus:ring-2 focus:ring-[var(--p-primary)]" />
           <button onClick={() => void pick(customUrl.trim())} disabled={busyAll || !customUrl.trim()}
-            className="shrink-0 h-8 px-3 rounded-(--r-sm) bg-s4 text-[11px] text-on pressable disabled:opacity-50">使用</button>
+            className="shrink-0 h-9 px-3 rounded-[9px] bg-s4 text-[11px] text-on pressable disabled:opacity-50">使用</button>
         </div>
 
         <div className="flex items-center gap-2 px-1 mt-4 mb-1.5">
-          <span className="text-[10.5px] font-semibold text-dim tracking-wide">镜像线路</span>
-          <span className="text-[10px] text-dim">一般可直连 · 仅游客浏览</span>
+          <span className="text-[13px] font-semibold text-on">镜像线路</span>
+          <span className="text-[11px] text-dim">仅游客</span>
           <button onClick={() => { void readMirrors(); }} disabled={loadingMirrors}
-            className="ml-auto inline-flex items-center gap-1 text-[10.5px] text-primary pressable disabled:opacity-50">
+            className="ml-auto inline-flex items-center gap-1 text-xs text-primary pressable disabled:opacity-50">
             <IRefresh size={12} />{loadingMirrors ? "获取中…" : "刷新"}
           </button>
         </div>
-        <div className="rounded-(--r-md) bg-s2 divide-y divide-s3 overflow-hidden">
+        <div className="rounded-[16px] bg-s2 divide-y divide-s3 overflow-hidden">
           {loadingMirrors && <div className="flex justify-center py-6"><div className="w-6 h-6 spinner" /></div>}
           {!loadingMirrors && mirrorErr && (
             <div className="px-3.5 py-3">
               <div className="text-[11.5px] text-danger">镜像线路获取失败</div>
-              <div className="text-[10.5px] text-mut mt-1 break-all">{mirrorErr}</div>
+              <div className="text-xs text-mut mt-1 break-all">{mirrorErr}</div>
             </div>
           )}
           {!loadingMirrors && !mirrorErr && mirrors?.length === 0 && (
@@ -199,13 +199,13 @@ export default function LinePicker({ open, onClose }: { open: boolean; onClose: 
         {!loadingMirrors && !!mirrors?.length && (
           <div className="flex justify-end px-1 mt-2">
             <button onClick={() => probe(mirrors, "mirrors")} disabled={busyAll}
-              className="text-[10.5px] text-primary pressable disabled:opacity-50">
+              className="text-xs text-primary pressable disabled:opacity-50">
               {probing === "mirrors" ? "检测中…" : `全部检测（${mirrors.length}）`}
             </button>
           </div>
         )}
 
-        <div className="text-[10px] text-dim leading-relaxed px-1 mt-4">
+        <div className="text-[11px] text-dim leading-relaxed px-1 mt-4">
           线路故障时自动尝试后续线路，重启后恢复手动选择。镜像和自定义线路需手动选择。
         </div>
       </div>
@@ -214,5 +214,5 @@ export default function LinePicker({ open, onClose }: { open: boolean; onClose: 
 
   return isMobile
     ? <Sheet open={open} onClose={onClose}>{body}</Sheet>
-    : <Modal open={open} onClose={onClose} width={460}>{body}</Modal>;
+    : <Modal open={open} onClose={onClose} width={500}>{body}</Modal>;
 }
