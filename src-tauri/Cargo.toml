@@ -1,7 +1,8 @@
 [package]
 name = "republicsex"
 version = "0.0.1"
-description = "RepublicSex"
+description = "RepublicSex desktop short drama player"
+repository = "https://github.com/Orxooo/RepublicSex"
 authors = ["HGhub"]
 license = "PolyForm-Noncommercial-1.0.0"
 edition = "2021"

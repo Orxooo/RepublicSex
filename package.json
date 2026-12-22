@@ -1,6 +1,10 @@
 {
   "name": "republicsex",
-  "description": "RepublicSex",
+  "description": "A macOS short drama player with a floating window, HLS playback and local watch history",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Orxooo/RepublicSex.git"
+  },
   "private": true,
   "version": "0.0.1",
   "license": "PolyForm-Noncommercial-1.0.0",
@@ -26,7 +30,7 @@
     "@phosphor-icons/react": "2.1.10",
     "@tauri-apps/api": "^2.12.4",
     "clsx": "2.1.1",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.0",
     "hls.js": "1.6.19",
     "react": "19.2.6",
     "react-dom": "19.2.6",
@@ -42,7 +46,7 @@
     "playwright-core": "1.63.0",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3",
-    "vite": "7.3.2"
+    "vite": "7.3.8"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
