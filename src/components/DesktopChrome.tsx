@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useStore } from "../store";
-import { IClose, IMinus, IMoon, IRestore, ISearch, ISettings, ISquare, ISun, IUser, Logo } from "../icons";
+import { IHome, IGrid, ITrophy, IClose, IMinus, IMoon, IRestore, ISearch, ISettings, ISquare, ISun, IUser, Logo } from "../icons";
 
 const appWindow = () => getCurrentWindow();
 
@@ -27,9 +27,9 @@ export function DesktopTitleBar() {
       <button className="win-wordmark" onClick={() => setTab("home")}><Logo size={42} />RepublicSex</button>
       <div className="win-drag-region" data-tauri-drag-region />
       <nav aria-label="主导航">
-        {([["home","首页"], ["category","分类"], ["ranks","排行榜"]] as const).map(([key,label]) =>
+        {([["home","首页",IHome], ["category","分类",IGrid], ["ranks","排行榜",ITrophy]] as const).map(([key,label,Icon]) =>
           <button key={key} aria-current={page === key ? "page" : undefined}
-            onClick={() => key === "ranks" ? (page !== key && push({kind:"ranks"})) : setTab(key)}>{label}</button>)}
+            onClick={() => key === "ranks" ? (page !== key && push({kind:"ranks"})) : setTab(key)}><Icon size={18} />{label}</button>)}
       </nav>
       <div className="win-drag-region" data-tauri-drag-region />
       <button className="win-search" aria-label="搜索" aria-pressed={page === "search"} onClick={() => setTab("search")}>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fmtTime } from "../api";
 import { useSeekInput } from "../useSeekInput";
-import { ICheck, ICompress, IExpand, ILockF, INext, IPauseF, IPip, IPlayF, ITheater, IVol, IVolMute } from "../icons";
+import { ICheck, ICompress, IExpand, IFloat, ILockF, INext, IPauseF, IPip, IPlayF, ITheater, IVol, IVolMute } from "../icons";
 
 type Props = {
   paused: boolean;
@@ -68,7 +68,7 @@ export default function PlayerControls({
         </button>
         {onNext && (
           <button className="player-control" aria-label={nextTitle} title={nextTitle} disabled={nextDisabled} onClick={onNext}>
-            <INext size={18} strokeWidth={1.7} />
+            <INext size={18} />
           </button>
         )}
         <span className="player-timecode"><span>{clock(seek.time)}</span><span className="player-time-separator">/</span>{clock(duration)}</span>
@@ -91,7 +91,7 @@ export default function PlayerControls({
         </div>
         <div className="player-volume">
           <button className="player-control" aria-label={muted ? "开启声音" : "静音"} title="静音 M" onClick={onMute}>
-            {muted || volume === 0 ? <IVolMute size={20} strokeWidth={1.6} /> : <IVol size={20} strokeWidth={1.6} />}
+            {muted || volume === 0 ? <IVolMute size={20} /> : <IVol size={20} />}
           </button>
           <div className="player-volume-slider">
             <input aria-label="音量" type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume}
@@ -100,18 +100,16 @@ export default function PlayerControls({
           </div>
         </div>
         {onFloat && <button className="player-control" aria-label="悬浮小窗" title="悬浮小窗" onClick={onFloat}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="10" y="11" width="11" height="9" rx="2"/><path d="M3 3l6 6m0-6v6H3m12-5h4a2 2 0 012 2v1M3 14v4a2 2 0 002 2h1"/>
-          </svg>
+          <IFloat size={20} />
         </button>}
-        <button className="player-control" aria-label="画中画" title="系统画中画" onClick={onPip}><IPip size={20} strokeWidth={1.6} /></button>
+        <button className="player-control" aria-label="画中画" title="系统画中画" onClick={onPip}><IPip size={20} /></button>
         <button className="player-control" aria-label="锁定播放控制" aria-pressed={false} title="锁定播放控制" onClick={onLock}><ILockF size={18} /></button>
         {!fullscreen && onTheater && (
           <button className={`player-control ${theater ? "is-on" : ""}`} aria-label="影院模式" aria-pressed={theater}
-            title="影院模式 T" onClick={onTheater}><ITheater size={20} strokeWidth={1.6} /></button>
+            title="影院模式 T" onClick={onTheater}><ITheater size={20} /></button>
         )}
         <button className="player-control" aria-label={fullscreen ? "退出全屏" : "全屏"} title={fullscreen ? "退出全屏 Esc" : "全屏 F"} onClick={onFullscreen}>
-          {fullscreen ? <ICompress size={19} strokeWidth={1.6} /> : <IExpand size={19} strokeWidth={1.6} />}
+          {fullscreen ? <ICompress size={19} /> : <IExpand size={19} />}
         </button>
       </div>
     </div>

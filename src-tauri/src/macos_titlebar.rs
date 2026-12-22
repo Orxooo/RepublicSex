@@ -1,119 +1,95 @@
-//! macOS 标题栏：按系统红绿灯的实际尺寸计算垂直居中位置。
-//!
-//! Tauri 2 只能在创建窗口时设置 `trafficLightPosition`，之后由 tao 在重绘、调整大小、
-//! 退出全屏时自动重新应用（tao::platform_impl::macos::view::inset_traffic_lights）。
-//! 因此主窗口不再由配置自动创建（tauri.macos.conf.json 中 `create: false`），
-//! 而是在 setup 中先测量按钮几何、算出 y，再用这个 y 创建窗口。
+//! Keep the native macOS frame and window buttons aligned with the web title bar.
 
-use objc2::{MainThreadMarker, MainThreadOnly};
+use block2::RcBlock;
+use dispatch2::DispatchQueue;
+use objc2::{rc::Retained, MainThreadMarker};
 use objc2_app_kit::{
-    NSBackingStoreType, NSWindow, NSWindowButton, NSWindowStyleMask, NSWindowTitleVisibility,
+    NSColor, NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowButton, NSWindowStyleMask,
 };
-use objc2_foundation::{NSPoint, NSRect, NSSize};
-use tauri::{LogicalPosition, WebviewWindowBuilder};
+use objc2_foundation::{NSNotification, NSNotificationCenter};
+use std::ptr::NonNull;
+use tauri::{Manager, WebviewWindow, WebviewWindowBuilder};
 
-const MAIN_WINDOW: &str = "main";
-
-/// 前端标题栏高度（逻辑像素），须与 src/index.css 中 `.win-titlebar` 的 `height` 保持一致。
+// Logical points. Keep the title height in sync with .win-titlebar in src/index.css.
 const TITLEBAR_HEIGHT: f64 = 68.0;
+const WINDOW_RADIUS: f64 = 32.0;
 
-/// 系统红绿灯按钮的几何信息（逻辑像素）。
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct ButtonMetrics {
-    /// 按钮高度
-    height: f64,
-    /// 按钮底边到标题栏视图底边的距离
-    bottom: f64,
+fn native_window(window: &WebviewWindow) -> Option<Retained<NSWindow>> {
+    let _mtm = MainThreadMarker::new()?;
+    let ptr = window.ns_window().ok()?;
+    // SAFETY: Tauri owns this NSWindow. Retain it on the main thread for the layout pass.
+    unsafe { Retained::retain(ptr.cast::<NSWindow>()) }
 }
 
-/// 用一个不显示的探测窗口读取当前系统版本下红绿灯的尺寸与默认位置。
-/// 窗口样式与 `titleBarStyle: Overlay` + `hiddenTitle: true` 一致。
-fn measure_buttons(mtm: MainThreadMarker) -> Option<ButtonMetrics> {
-    let style = NSWindowStyleMask::Titled
-        | NSWindowStyleMask::Closable
-        | NSWindowStyleMask::Miniaturizable
-        | NSWindowStyleMask::Resizable
-        | NSWindowStyleMask::FullSizeContentView;
-    let rect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(400.0, 300.0));
-    // SAFETY: 在主线程创建；defer=true 不分配窗口后备存储，也从不显示。
-    let window = unsafe {
-        NSWindow::initWithContentRect_styleMask_backing_defer(
-            NSWindow::alloc(mtm),
-            rect,
-            style,
-            NSBackingStoreType::Buffered,
-            true,
-        )
-    };
-    // SAFETY: 窗口由 Retained 持有并在作用域结束时释放，不能再由 close 自动释放。
-    unsafe { window.setReleasedWhenClosed(false) };
-    window.setTitlebarAppearsTransparent(true);
-    window.setTitleVisibility(NSWindowTitleVisibility::Hidden);
-
-    let close = window.standardWindowButton(NSWindowButton::CloseButton)?;
-    // SAFETY: 仅读取父视图，不持有到窗口释放之后。
-    let parent = unsafe { close.superview() }?;
-    // 翻转坐标系下 tao 的定位方式不再适用，交给配置中的固定值兜底。
-    if parent.isFlipped() {
+fn layout(window: &NSWindow) -> Option<Retained<NSView>> {
+    let fullscreen = window.styleMask().contains(NSWindowStyleMask::FullScreen);
+    // SAFETY: read the enclosing frame view of the live window on the AppKit thread.
+    let frame_view = unsafe { window.contentView()?.superview() }?;
+    frame_view.setWantsLayer(true);
+    if let Some(layer) = frame_view.layer() {
+        let radius = if fullscreen { 0.0 } else { WINDOW_RADIUS };
+        if layer.cornerRadius() != radius || !layer.masksToBounds() {
+            layer.setCornerRadius(radius);
+            layer.setMasksToBounds(true);
+            window.invalidateShadow();
+        }
+    }
+    if fullscreen {
         return None;
     }
-    let frame = close.frame();
-    Some(ButtonMetrics {
-        height: frame.size.height,
-        bottom: frame.origin.y,
-    })
+    let close = window.standardWindowButton(NSWindowButton::CloseButton)?;
+    // SAFETY: both parent views belong to the standard title bar, as in Tao's inset logic.
+    let bar = unsafe { close.superview()?.superview() }?;
+    let rect = close.convertRect_toView(close.bounds(), None);
+    let center = window.frame().size.height - rect.origin.y - rect.size.height / 2.0;
+    let delta = (TITLEBAR_HEIGHT / 2.0 - center).round();
+    if delta != 0.0 {
+        let mut frame = bar.frame();
+        frame.size.height += delta;
+        frame.origin.y -= delta;
+        bar.setFrame(frame);
+    }
+    Some(bar)
 }
 
-/// 计算让红绿灯中心与标题栏中心对齐的 `trafficLightPosition.y`。
-///
-/// tao 把标题栏容器高度设为 `按钮高 + y`（顶边贴窗口顶部），按钮距容器底部仍是系统默认的
-/// `bottom`，所以按钮中心距窗口顶部 = `y - bottom + 按钮高 / 2`。令其等于
-/// `titlebar_height / 2` 解出 y；取整到整点，避免 1x 屏幕上按钮发虚。
-fn centered_y(metrics: ButtonMetrics, titlebar_height: f64) -> f64 {
-    (titlebar_height / 2.0 - metrics.height / 2.0 + metrics.bottom).round()
-}
-
-/// 创建主窗口，红绿灯 x 沿用配置，y 按实测按钮尺寸计算；测量失败时沿用配置值。
 pub fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
-    let Some(config) = app
-        .config()
-        .app
-        .windows
-        .iter()
-        .find(|w| w.label == MAIN_WINDOW)
-        .cloned()
-    else {
+    let Some(config) = app.config().app.windows.iter().find(|w| w.label == "main") else {
         return Ok(());
     };
+    let window = WebviewWindowBuilder::from_config(app.handle(), config)?.build()?;
+    let Some(native) = native_window(&window) else { return Ok(()) };
+    native.setOpaque(false);
+    native.setBackgroundColor(Some(&NSColor::clearColor()));
 
-    let mut builder = WebviewWindowBuilder::from_config(app.handle(), &config)?;
-    let metrics = MainThreadMarker::new().and_then(measure_buttons);
-    if let Some(metrics) = metrics {
-        let x = config.traffic_light_position.as_ref().map_or(14.0, |p| p.x);
-        builder = builder
-            .traffic_light_position(LogicalPosition::new(x, centered_y(metrics, TITLEBAR_HEIGHT)));
+    // Centering an odd width on Retina can round both edges out by half a point.
+    let mut frame = native.frame();
+    if (frame.size.width - config.width).abs() <= 1.0
+        && (frame.size.height - config.height).abs() <= 1.0
+    {
+        frame.size.width = config.width;
+        frame.size.height = config.height;
+        native.setFrame_display(frame, true);
     }
-    builder.build()?;
+
+    let Some(bar) = layout(&native) else { return Ok(()) };
+    bar.setPostsFrameChangedNotifications(true);
+    // AppKit can reset its title bar after the resize event. Correct the final frame
+    // on the next main-loop pass, without changing the native button spacing.
+    let handle = app.handle().clone();
+    let align = RcBlock::new(move |_: NonNull<NSNotification>| {
+        let handle = handle.clone();
+        DispatchQueue::main().exec_async(move || {
+            if let Some(window) = handle.get_webview_window("main").and_then(|w| native_window(&w)) {
+                layout(&window);
+            }
+        });
+    });
+    // SAFETY: scoped to the main window's bar. NotificationCenter retains the copied block
+    // for this single-window app's lifetime. No borrowed native pointers escape.
+    unsafe {
+        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(NSViewFrameDidChangeNotification), Some(&bar), None, &align,
+        );
+    }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn centers_buttons_in_titlebar() {
-        // macOS 27 实测：按钮 14pt，默认标题栏 32pt，按钮距底 9pt
-        let measured = ButtonMetrics { height: 14.0, bottom: 9.0 };
-        let y = centered_y(measured, 44.0);
-        assert_eq!(y, 24.0);
-        // 代回 tao 的布局：按钮中心 = y - bottom + height / 2 = 标题栏中心
-        assert_eq!(y - measured.bottom + measured.height / 2.0, 22.0);
-        assert_eq!(centered_y(measured, 52.0), 28.0);
-        // 按钮尺寸 / 默认边距不同的系统版本得到不同的 y
-        let other = ButtonMetrics { height: 16.0, bottom: 6.0 };
-        assert_eq!(centered_y(other, 44.0), 20.0);
-        // 奇数差值取整到整点
-        assert_eq!(centered_y(ButtonMetrics { height: 13.0, bottom: 9.0 }, 44.0), 25.0);
-    }
 }

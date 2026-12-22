@@ -6,16 +6,15 @@
         "label": "main",
         "create": false,
         "title": "RepublicSex",
-        "width": 1200,
-        "height": 780,
+        "width": 1371,
+        "height": 766,
         "minWidth": 900,
         "minHeight": 620,
         "resizable": true,
         "center": true,
         "decorations": true,
         "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
-        "trafficLightPosition": { "x": 14, "y": 36 }
+        "hiddenTitle": true
       }
     ]
   },

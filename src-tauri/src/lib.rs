@@ -66,7 +66,7 @@ pub fn run() {
             }
             let state: tauri::State<Api> = app.state();
             state.bind_app(app.handle().clone());
-            // macOS 主窗口在此创建：先按系统红绿灯尺寸算出居中位置（见 macos_titlebar.rs）
+            // macOS 主窗口在此创建：创建后根据实际按钮位置对齐标题栏（见 macos_titlebar.rs）
             #[cfg(target_os = "macos")]
             macos_titlebar::create_main_window(app)?;
             Ok(())

@@ -1,3 +1,4 @@
+import phosphorLicense from "../licenses/phosphor-icons.txt?raw";
 import { useEffect, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, APP_VERSION, hostOf, logLine, type UpdateInfo } from "../api";
@@ -237,6 +238,10 @@ export default function Settings({ onBack }: { onBack: () => void; wide: boolean
           <p className="text-xs text-mut leading-relaxed select-text break-words mt-3">
             Required Notice: Copyright (c) 2026 HGhub contributors (https://github.com/Minireel/HGhub)
           </p>
+          <details className="mt-3 text-xs text-mut">
+            <summary className="cursor-pointer">Phosphor Icons · MIT</summary>
+            <p className="mt-2 whitespace-pre-wrap select-text">{phosphorLicense}</p>
+          </details>
           <button onClick={() => setAbout(false)} className="lib-action w-full mt-5">关闭</button>
         </div>
       </Modal>
