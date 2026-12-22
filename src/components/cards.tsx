@@ -1,91 +1,174 @@
-import React from "react";
-import { cover, fmt } from "../api";
-import type { VideoCard } from "../types";
-import { IHeartF, IPlayF } from "../icons";
+import { useEffect, useRef, useState } from "react";
+import { fmt, fmtTime } from "../api";
+import type { Paged, RankItem, VideoCard } from "../types";
+import { useStore, type WatchProgress } from "../store";
+import { IPlayF } from "../icons";
 import { Img } from "./ui";
 
-/* ——— 瀑布流卡片 ——— */
+export type PreviewProps = { active: boolean; refresh: number | string };
+
+export function usePreview<T>({ active, refresh }: PreviewProps, load: () => Promise<T>) {
+  const [data, setData] = useState<T>();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  // A re-render with a new callback alone should not reload a visible shelf.
+  const request = useRef(load);
+  request.current = load;
+
+  useEffect(() => {
+    if (!active) return;
+    let alive = true;
+    setLoading(true);
+    setError("");
+    queueMicrotask(async () => {
+      if (!alive) return;
+      try {
+        const result = await request.current();
+        if (alive) setData(result);
+      } catch (e) {
+        if (alive) setError((e as Error).message || "加载失败");
+      } finally {
+        if (alive) setLoading(false);
+      }
+    });
+    return () => { alive = false; };
+  }, [active, refresh, retry]);
+
+  return { data, loading, error, retry: () => setRetry(n => n + 1) };
+}
+
+export function useOpenVideo() {
+  const { push, history } = useStore();
+  return (videoIds: number[], id: number, title: string) => {
+    const resume = history.find(h => h.id === id);
+    push({ kind: "feed", videoIds, index: videoIds.indexOf(id), title,
+      startEp: resume?.ep, startTime: resume?.t });
+  };
+}
+
+function progressText(progress: WatchProgress) {
+  const episode = `第 ${progress.ep} 集`;
+  if (progress.dur > 0 && progress.t >= progress.dur - 1) return `${episode}已看完`;
+  return progress.t > 0 ? `${episode} · ${fmtTime(progress.t)}` : `看过${episode}`;
+}
+
+function CoverProgress({ progress }: { progress?: WatchProgress }) {
+  if (!progress || progress.t <= 0 || progress.dur <= 0) return null;
+  return <span className="rs-watch-line">
+    <span style={{ width: `${Math.min(100, progress.t / progress.dur * 100)}%` }} />
+  </span>;
+}
+
 export function WaterfallCard({ v, onOpen }: { v: VideoCard; onOpen: () => void }) {
-  const ratio = 1.32;
+  const { history } = useStore();
+  const progress = history.find(h => h.id === v.id);
   return (
-    <button onClick={onOpen}
-      className="relative w-full overflow-hidden text-left bg-s1 elev-1 pressable block rounded-(--r-sm)"
-      style={{ paddingTop: `${ratio * 100}%` }}>
-      <Img src={v.cover} />
-      <div className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
-      <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold brand-grad elev-1">
-        {v.is_finished ? "已完结" : `更新至${v.episode_count}集`}
-      </span>
-      <span className="absolute top-1.5 right-1.5 flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-black/45 backdrop-blur-sm text-[9px] font-semibold text-white/90">
-        <IPlayF size={9} />{fmt(v.hot)}
-      </span>
-      <div className="absolute inset-x-0 bottom-0 p-2">
-        <div className="text-[11.5px] font-medium text-white leading-snug clamp-2 tsh">{v.title}</div>
-        <div className="flex items-center justify-between mt-1">
-          <span className="text-[9.5px] text-white/65 truncate max-w-[60%]">{v.author?.name || "黄果短剧"}</span>
-          <span className="flex items-center gap-0.5 text-[9.5px] text-white/75"><IHeartF size={10} className="text-white/70" />{fmt(v.like_count)}</span>
+    <button onClick={onOpen} className="rs-poster" title={v.title}>
+      <div className="rs-art">
+        {v.cover && <Img src={v.cover} />}
+        <div className="rs-art-caption">
+          <span>{v.episode_count > 0 ? `${v.is_finished ? "全" : "更新至"} ${v.episode_count} 集` : ""}</span>
+          {v.hot > 0 && <span><IPlayF size={11} />{fmt(v.hot)}</span>}
         </div>
+        <CoverProgress progress={progress} />
       </div>
+      <strong className="clamp-1">{v.title}</strong>
+      {progress ? <small className="text-primary">{progressText(progress)}</small> :
+        <small className="clamp-1">{v.tags?.slice(0, 3).join(" · ") || v.author?.name}</small>}
     </button>
   );
 }
 
-/* ——— 近无缝瀑布流 ——— */
-export function Masonry({ videos, onOpen, wide = false, gap = "gap-1" }: {
+export const RowCard = WaterfallCard;
+
+export function Masonry({ videos, onOpen, wide, gap }: {
   videos: VideoCard[]; onOpen: (v: VideoCard) => void; wide?: boolean; gap?: string;
 }) {
-  const mb = gap === "gap-1" ? "mb-1" : "mb-1.5";
   return (
-    <div className={`${wide ? "columns-3 xl:columns-4" : "columns-2"} ${gap} [column-fill:balance]`}>
-      {videos.map((v) => (
-        <div key={v.id} className={`break-inside-avoid ${mb}`}>
-          <WaterfallCard v={v} onOpen={() => onOpen(v)} />
-        </div>
-      ))}
+    <div className={`rs-gallery ${wide ? "wide" : ""} ${gap || ""}`}>
+      {videos.map(v => <WaterfallCard key={v.id} v={v} onOpen={() => onOpen(v)} />)}
     </div>
   );
 }
 
-/* ——— 分类横向卡片 ——— */
-export function RowCard({ v, onOpen }: { v: VideoCard; onOpen: () => void }) {
+// Each query or sort selection mounts its own collection, isolating late responses.
+export function VideoCollection({ loadPage, title, wide }: {
+  loadPage: (page: number) => Promise<Paged<VideoCard>>; title: string; wide: boolean;
+}) {
+  const openVideo = useOpenVideo();
+  const [items, setItems] = useState<VideoCard[]>([]);
+  const [page, setPage] = useState(1);
+  const [retry, setRetry] = useState(0);
+  const [more, setMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const sentinel = useRef<HTMLButtonElement>(null);
+  const request = useRef(loadPage);
+  request.current = loadPage;
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError("");
+    const load = async () => {
+      if (!alive) return;
+      try {
+        const result = await request.current(page);
+        if (!alive) return;
+        const batch = result.items || [];
+        setItems(current => [...new Map([...current, ...batch].map(v => [v.id, v])).values()]);
+        setMore(page < result.pagination?.pages && batch.length > 0);
+      } catch (e) {
+        if (alive) setError((e as Error).message || "加载失败");
+      } finally {
+        if (alive) setLoading(false);
+      }
+    };
+    queueMicrotask(load);
+    return () => { alive = false; };
+  }, [page, retry]);
+
+  useEffect(() => {
+    const el = sentinel.current;
+    if (loading || error || !more || !el) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setPage(page + 1);
+    }, { rootMargin: "280px" });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loading, error, more, page]);
+
   return (
-    <button onClick={onOpen} className="w-[104px] shrink-0 text-left snap-start pressable group">
-      <div className="relative w-full rounded-(--r-sm) overflow-hidden bg-s1 elev-1" style={{ paddingTop: "133%" }}>
-        <Img src={v.cover} />
-        <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/75 to-transparent" />
-        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[8.5px] font-bold brand-grad">
-          {v.is_finished ? "完结" : `${v.episode_count}集`}
-        </span>
-        <span className="absolute bottom-1.5 right-1.5 flex items-center gap-0.5 text-[9px] font-semibold text-white/90 tsh"><IPlayF size={9} />{fmt(v.hot)}</span>
-      </div>
-      <div className="mt-1.5 text-[11.5px] font-medium text-on clamp-1 leading-tight">{v.title}</div>
-      <div className="text-[10px] text-mut clamp-1 mt-0.5">{v.tags?.slice(0, 2).join(" · ")}</div>
-    </button>
+    <div className="rs-body scroll-y">
+      <Masonry videos={items} wide={wide} onOpen={v => openVideo(items.map(i => i.id), v.id, title)} />
+      {loading ? <div className="rs-message">加载中…</div>
+        : error ? <div className="rs-message">{error}<button onClick={() => setRetry(n => n + 1)}>重试</button></div>
+        : more ? <button ref={sentinel} className="rs-more" onClick={() => setPage(page + 1)}>加载更多</button>
+        : !items.length && <div className="rs-message">暂无相关内容</div>}
+    </div>
   );
 }
 
-/* ——— 排行榜条目 ——— */
 export function RankRow({ item, onOpen, metricMax }: {
-  item: { rank: number; video_id: number; title: string; cover: string; tags: string[]; score: number; metric_value: number; metric_label: string };
-  onOpen: () => void; metricMax: number;
+  item: RankItem; onOpen: () => void; metricMax: number;
 }) {
-  const i = item.rank - 1;
+  const { history } = useStore();
+  const progress = history.find(h => h.id === item.video_id);
   return (
-    <button onClick={onOpen}
-      className={`w-full flex items-center gap-3 p-2.5 rounded-(--r-md) text-left mb-2 pressable a-rise ${i < 3 ? "bg-s3" : "bg-s2"}`}
-      style={{ animationDelay: `${Math.min(i * 35, 300)}ms` }}>
-      <span className={`w-7 h-7 rounded-full flex items-center justify-center text-[13px] font-bold shrink-0 tabular-nums ${i === 0 ? "bg-primary text-on-primary" : i < 3 ? "tonal" : "text-dim"}`}>{item.rank}</span>
-      <div className="relative w-[52px] h-[68px] rounded-lg overflow-hidden bg-s3 shrink-0">
-        <Img src={item.cover} />
+    <button onClick={onOpen} className="rs-rank">
+      <span className={`rs-number ${item.rank < 4 ? "top" : ""}`}>{String(item.rank).padStart(2, "0")}</span>
+      <div className="rs-art">
+        {item.cover && <Img src={item.cover} />}
+        <CoverProgress progress={progress} />
       </div>
-      <div className="flex-1 min-w-0">
-        <div className="text-[12.5px] font-medium text-on clamp-2 leading-snug">{item.title}</div>
-        <div className="flex items-center gap-2 mt-1.5">
-          <span className="text-[10px] text-mut truncate">{item.tags?.slice(0, 2).join(" · ")}</span>
-          <span className="flex items-center gap-0.5 text-[10px] font-bold text-primary">{fmt(item.metric_value)}</span>
-        </div>
-        <div className="mt-1.5 h-[3px] rounded-full bg-s4 overflow-hidden">
-          <div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(6, Math.round((item.metric_value / Math.max(1, metricMax)) * 100))}%` }} />
+      <div className="rs-rank-info">
+        <strong className="clamp-2">{item.title}</strong>
+        {progress ? <small className="text-primary">{progressText(progress)}</small>
+          : <small className="clamp-1">{item.tags?.slice(0, 3).join(" · ") || item.cate_name}</small>}
+        <div className="rs-metric">
+          {item.metric_label} <b>{fmt(item.metric_value)}</b>
+          <span><span style={{ width: `${Math.min(100, 100 * (item.metric_value || 0) / metricMax)}%` }} /></span>
         </div>
       </div>
     </button>

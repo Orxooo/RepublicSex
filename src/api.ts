@@ -59,6 +59,11 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 
 /* ── 接口 ───────────────────────────────────────────────── */
 
+export type Discovery = {
+  tags: string[];
+  topics: { slug: string; title: string; cover?: string }[];
+};
+
 export const api = {
   boot: () =>
     call<{
@@ -77,10 +82,13 @@ export const api = {
   me: () => call<User>("api_me"),
 
   feed: (page = 1, size = 20) => call<Paged<VideoCard>>("api_feed", { page, size }),
-  category: (cate: string, page = 1, size = 20) =>
-    call<Paged<VideoCard>>("api_category", { cate, page, size }),
+  category: (cate: string, page = 1, size = 20, sort: "latest" | "hot" = "latest") =>
+    call<Paged<VideoCard>>("api_category", { cate, page, size, sort }),
+  discover: (section: string, page = 1) =>
+    call<Paged<VideoCard>>("api_discover", { section, page }),
+  discovery: () => call<Discovery>("api_discovery"),
   rank: (kind: "hot" | "recommend" | "potential") =>
-    call<{ type: string; items: RankItem[] }>("api_rank", { kind }),
+    call<{ type: string; items: RankItem[]; source?: "web" | "api" }>("api_rank", { kind }),
   search: (q: string, page = 1, size = 20) =>
     call<{ items: VideoCard[]; pagination: Paged<VideoCard>["pagination"]; keyword: string }>(
       "api_search", { q, page, size },
