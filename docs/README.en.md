@@ -2,10 +2,11 @@
 
 <h1 align="center">RepublicSex</h1>
 
-<p align="center">Watch short dramas on your Mac and keep an episode playing while you browse.</p>
+<p align="center">A third-party HG player for macOS.</p>
 
 <p align="center">
   <a href="../README.md">简体中文</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/releases/latest">Download for Mac</a> ·
   <a href="#build-on-macos">Build on macOS</a> ·
   <a href="README.md">Documentation in Chinese</a> ·
   <a href="https://github.com/Orxooo/RepublicSex/issues/new/choose">Report an issue</a>
@@ -13,7 +14,7 @@
 
 ![The dark player with a queue and floating controls](assets/player.jpg)
 
-**RepublicSex 0.0.1** is a third-party short drama player built with Tauri 2, React, TypeScript and Rust. The app has a Chinese interface. Local builds, launch and playback have been verified on Apple Silicon Macs.
+**RepublicSex 0.0.1** is a third-party HG player for macOS built with Tauri 2, React, TypeScript and Rust. The app has a Chinese interface. Local builds, launch and playback have been verified on Apple Silicon Macs.
 
 The third-party service contains adult material. This project is intended for adults and does not host videos. Both screenshots use local demo media, fictional titles and sample viewing data.
 

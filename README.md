@@ -5,11 +5,12 @@
 <h1 align="center">RepublicSex</h1>
 
 <p align="center">
-  在 Mac 上看短剧。把正在播放的剧集缩成小窗，边看边挑下一部。
+  面向MacOS的第三方HG播放器。
 </p>
 
 <p align="center">
   <a href="docs/README.en.md">English</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/releases/latest">下载 Mac 版</a> ·
   <a href="#在-mac-上运行">从源码运行</a> ·
   <a href="app/">源码</a> ·
   <a href="docs/README.md">文档</a> ·
@@ -18,7 +19,7 @@
 
 ![深色主播放器，右侧为播放列表，底部为悬浮控制条](docs/assets/player.jpg)
 
-**RepublicSex 0.0.1** 是面向 macOS 的第三方短剧播放器，使用 Tauri 2、React、TypeScript 和 Rust 开发。当前提供源码，已在 Apple Silicon Mac 上验证构建、启动和播放。
+**RepublicSex 0.0.1** 是面向MacOS的第三方HG播放器。使用 Tauri 2、React、TypeScript 和 Rust 开发，已在 Apple Silicon Mac 上验证构建、启动和播放。
 
 第三方内容服务包含成人内容，仅供成年人使用。仓库不托管影片。文档截图使用本地演示素材，片名、评分和观看记录均为示例。
 
