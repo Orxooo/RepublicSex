@@ -169,7 +169,7 @@ pub async fn line_probe(urls: Vec<String>) -> Result<Value, String> {
 
 /* ───────────────────────── 更新检查 ───────────────────────── */
 
-const REPO: &str = "Orxooo/HGhub-MacOS-iOS-Version";
+const REPO: &str = "Orxooo/RepublicSex";
 
 fn ver_parts(v: &str) -> Vec<u64> {
     v.trim()
@@ -492,12 +492,20 @@ pub async fn api_category(
     cate: String,
     page: u32,
     size: u32,
+    sort: Option<String>,
 ) -> Result<Value, String> {
-    state
-        .get(&format!(
-            "/api/videos/category/{cate}?page={page}&size={size}"
-        ))
-        .await
+    let path = crate::catalog::category_path(&cate, page, size, sort.as_deref())?;
+    state.get(&path).await
+}
+
+#[tauri::command]
+pub async fn api_discover(section: String, page: u32) -> Result<Value, String> {
+    crate::catalog::discover(&base(), &section, page).await
+}
+
+#[tauri::command]
+pub async fn api_discovery() -> Result<Value, String> {
+    crate::catalog::discovery(&base()).await
 }
 
 #[tauri::command]
@@ -506,7 +514,17 @@ pub async fn api_rank(state: State<'_, Api>, kind: String) -> Result<Value, Stri
         "recommend" | "potential" => kind,
         _ => "hot".to_string(),
     };
-    state.get(&format!("/api/ranks/{kind}")).await
+    // The JSON heat ranking and the public Top 20 use different orders.
+    if kind == "hot" {
+        if let Ok(ranking) = crate::catalog::hot_rank(&base()).await {
+            return Ok(ranking);
+        }
+    }
+    let mut ranking = state.get(&format!("/api/ranks/{kind}")).await?;
+    if let Some(data) = ranking.as_object_mut() {
+        data.insert("source".into(), json!("api"));
+    }
+    Ok(ranking)
 }
 
 #[tauri::command]
