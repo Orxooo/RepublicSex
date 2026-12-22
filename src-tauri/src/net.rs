@@ -682,6 +682,21 @@ async fn edge_request(
     }
 }
 
+const MEDIA_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
+const MEDIA_TOTAL_TIMEOUT: Duration = Duration::from_secs(20);
+
+async fn read_media_body(mut resp: reqwest::Response, idle: Duration) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = tokio::time::timeout(idle, resp.chunk())
+        .await
+        .map_err(|_| "媒体传输超时".to_string())?
+        .map_err(|e| err_text(&e.without_url()))?
+    {
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
 /// 拉原始字节（图片 / m3u8 / 分片）。
 pub async fn fetch_bytes(url: &str) -> Result<(Option<String>, Vec<u8>), String> {
     fetch_bytes_with_headers(url, None).await
@@ -697,7 +712,8 @@ pub(crate) async fn fetch_bytes_with_headers(
     let mut attempt = 0;
     let url = url.to_string();
     let referer = format!("{}/", base());
-    with_retry(true, || {
+    // 重试和重定向合计最多等待 20 秒，避免播放器重试时旧请求仍在传输。
+    let fetch = with_retry(true, || {
         attempt += 1;
         let attempt = attempt;
         let resource = resource.clone();
@@ -710,7 +726,14 @@ pub(crate) async fn fetch_bytes_with_headers(
             let mut status = None;
             let mut headers_ms = None;
             let result = async {
-                let resp = get_with_headers(&url, Duration::from_secs(20), None, Some(&referer), headers.as_ref()).await?;
+                let resp = tokio::time::timeout(
+                    MEDIA_IDLE_TIMEOUT,
+                    get_with_headers(
+                        &url, MEDIA_TOTAL_TIMEOUT, None, Some(&referer), headers.as_ref(),
+                    ),
+                )
+                .await
+                .map_err(|_| "媒体响应超时".to_string())??;
                 status = Some(resp.status().as_u16());
                 headers_ms = Some(started.elapsed().as_millis() as u64);
                 if !resp.status().is_success() {
@@ -721,19 +744,51 @@ pub(crate) async fn fetch_bytes_with_headers(
                     .get(reqwest::header::CONTENT_TYPE)
                     .and_then(|v| v.to_str().ok())
                     .map(|s| s.to_string());
-                let bytes = resp.bytes().await.map_err(|e| err_text(&e.without_url()))?.to_vec();
+                let bytes = read_media_body(resp, MEDIA_IDLE_TIMEOUT).await?;
                 Ok((ctype, bytes))
             }.await;
             crate::playback_log::record("network.end", json!({"request": request, "resource": resource, "attempt": attempt, "status": status, "headers_ms": headers_ms, "elapsed_ms": started.elapsed().as_millis() as u64, "bytes": result.as_ref().ok().map(|(_, bytes)| bytes.len()), "error_kind": result.as_ref().err().map(|e: &String| crate::playback_log::error_kind(e))}));
             result
         }
-    })
-    .await
+    });
+    tokio::time::timeout(MEDIA_TOTAL_TIMEOUT, fetch)
+        .await
+        .map_err(|_| "媒体请求超时".to_string())?
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn stalled_media_discards_partial_body_and_releases_connection() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/segment", listener.local_addr().unwrap());
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let server = async {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0; 1024];
+            assert!(socket.read(&mut request).await.unwrap() > 0);
+            let response = b"HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\npartial";
+            socket.write_all(response).await.unwrap();
+            // Keep the connection open until the client aborts this incomplete segment.
+            assert_eq!(socket.read(&mut request).await.unwrap(), 0);
+        };
+        let fetch = async {
+            let resp = client.get(url).send().await.unwrap();
+            let error = read_media_body(resp, Duration::from_millis(100))
+                .await
+                .unwrap_err();
+            assert_eq!(error, "媒体传输超时");
+        };
+        tokio::time::timeout(Duration::from_secs(3), async {
+            tokio::join!(server, fetch);
+        })
+        .await
+        .unwrap();
+    }
 
     #[tokio::test]
     async fn terminal_errors_do_not_retry_but_transient_failures_can_recover() {
