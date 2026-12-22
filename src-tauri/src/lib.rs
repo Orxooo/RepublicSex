@@ -1,4 +1,5 @@
 mod api;
+mod catalog;
 mod failover;
 mod lines;
 mod logging;
@@ -157,6 +158,8 @@ pub fn run() {
             api::api_feed,
             api::api_category,
             api::api_rank,
+            api::api_discover,
+            api::api_discovery,
             api::api_search,
             api::cache_clear,
             api::api_posts,
