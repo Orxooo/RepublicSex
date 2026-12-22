@@ -1,133 +1,123 @@
 import { useEffect, useState } from "react";
-import { api, APP_VERSION, fmt, fmtTime, isMobile, platform } from "../api";
+import { api, fmt, fmtTime } from "../api";
 import type { Detail } from "../types";
 import { useStore } from "../store";
-import { Avatar, Empty, Img } from "../components/ui";
-import { IChevR, IClock, ILogout, ISettings, IStar, IUser } from "../icons";
+import { Avatar, Empty, Img, Modal } from "../components/ui";
+import { IClock, ILogout, ISettings, IStar, IUser } from "../icons";
+import "../library.css";
 
-/* 我的：结构固定（资料卡 + 我的收藏 / 观看历史）。
-   收藏与观看记录都存在本地，所以未登录也照常展示；未登录时资料卡本身就是登录入口。 */
-export default function Profile({ wide }: { wide: boolean }) {
-  const { user, setLoginOpen, logout, history, favs, clearHistory, push } = useStore();
-  const [tab, setTab] = useState<"fav" | "history">("fav");
-  const [cards, setCards] = useState<Detail[]>([]);
+const batch = 12;
+
+export default function Profile(_props: { wide: boolean }) {
+  const { user, tab, stack, setLoginOpen, logout, history, favs, clearHistory, push } = useStore();
+  const [section, setSection] = useState<"fav" | "history">("history");
+  const [details, setDetails] = useState<Record<number, Detail>>({});
+  const [limit, setLimit] = useState(batch);
   const [loading, setLoading] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [retry, setRetry] = useState(0);
 
-  const ids = tab === "fav" ? favs : history.map((h) => h.id);
-  /** 观看记录里这条的进度（收藏页没有） */
-  const progressOf = (id: number) => (tab === "history" ? history.find((h) => h.id === id) : undefined);
+  const ids = section === "fav" ? favs : history.map(h => h.id);
+  const visible = ids.slice(0, limit);
+  const cards = visible.map(id => details[id]).filter(Boolean);
+  const active = tab === "profile" && !stack.length;
 
+  // 播放时本地历史不断变化，只在片库可见时读取尚未加载的详情。
   useEffect(() => {
+    if (!active) return;
+    const missing = visible.filter(id => !details[id]);
+    setLoading(missing.length > 0);
+    if (!missing.length) return;
     let alive = true;
-    if (!ids.length) { setCards([]); return; }
-    setLoading(true);
-    Promise.allSettled(ids.slice(0, 12).map((id) => api.video(id)))
-      .then((rs) => {
-        if (!alive) return;
-        setCards(rs.filter((r) => r.status === "fulfilled").map((r) => (r as PromiseFulfilledResult<Detail>).value));
-      })
-      .finally(() => { if (alive) setLoading(false); });
+    Promise.allSettled(missing.map(id => api.video(id))).then(results => {
+      if (!alive) return;
+      const loaded: Record<number, Detail> = {};
+      for (const result of results) {
+        if (result.status === "fulfilled" && result.value) loaded[result.value.id] = result.value;
+      }
+      setDetails(prev => ({ ...prev, ...loaded }));
+      setLoading(false);
+    });
     return () => { alive = false; };
-  }, [ids.join(",")]);
+  }, [active, visible.join(","), retry]);
 
   return (
-    <div className="absolute inset-0 bg-bg flex flex-col">
-      <div className="shrink-0 px-4 pb-2 flex items-center" style={{ paddingTop: "calc(var(--sat, 0px) + 14px)" }}>
-        <div className="text-[24px] font-bold text-on leading-none">我的</div>
-        {isMobile && (
-          <button onClick={() => push({ kind: "settings" })} aria-label="设置"
-            className="ml-auto w-9 h-9 rounded-full bg-s3 flex items-center justify-center text-mut pressable">
-            <ISettings size={17} strokeWidth={1.7} />
-          </button>
-        )}
-      </div>
-
-      <div className="flex-1 scroll-y px-4 pt-2 pb-24">
-        {/* 资料卡：已登录 / 未登录（点开登录抽屉） */}
-        {user ? (
-          <div className="rounded-(--r-lg) bg-s1 p-4 elev-1 flex items-center gap-3.5 a-rise">
-            <Avatar size={56} name={user.nickname} hue={280} ring />
-            <div className="flex-1 min-w-0">
-              <div className="text-[16px] font-bold text-on truncate">{user.nickname}</div>
-              <div className="text-[11px] text-mut mt-0.5">@{user.username} · ID {user.id}</div>
-              <div className="flex gap-3 mt-2 text-[10.5px] text-mut">
-                <span>点赞 <b className="text-on">{fmt(user.counts?.like)}</b></span>
-                <span>收藏 <b className="text-on">{fmt(user.counts?.collect)}</b></span>
-                <span>关注 <b className="text-on">{fmt(user.counts?.following)}</b></span>
-              </div>
-            </div>
-            <button onClick={async () => { await logout(); }}
-              className="w-9 h-9 rounded-full bg-s3 flex items-center justify-center text-mut pressable" aria-label="退出登录">
-              <ILogout size={17} />
+    <>
+      <div className="lib-library scroll-y">
+        <div className="lib-library-inner">
+          <header className="lib-section-head">
+            <h1>我的片库</h1>
+            <button className="lib-icon-btn ml-auto" onClick={() => push({ kind: "settings" })} aria-label="设置">
+              <ISettings size={19} />
             </button>
+          </header>
+
+          <section className="lib-account">
+            {user ? <Avatar size={50} name={user.nickname} hue={285} /> : <span className="lib-guest"><IUser size={25} /></span>}
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate">{user?.nickname || "本机片库"}</h2>
+              {user ? <>
+                <p className="truncate">@{user.username} · ID {user.id}</p>
+                <p>点赞 {fmt(user.counts?.like)}　收藏 {fmt(user.counts?.collect)}　关注 {fmt(user.counts?.following)}</p>
+              </> : <p>登录后可参与评论、点赞和收藏</p>}
+            </div>
+            {user
+              ? <button className="lib-icon-btn" onClick={() => void logout()} aria-label="退出登录"><ILogout size={18} /></button>
+              : <button className="lib-action" onClick={() => setLoginOpen(true)}>登录</button>}
+          </section>
+
+          <div className="lib-library-tabs">
+            {([["history", "观看历史", history.length], ["fav", "我的收藏", favs.length]] as const).map(([key, label, count]) => (
+              <button key={key} aria-pressed={section === key} onClick={() => { setSection(key); setLimit(batch); }}>
+                {label}<small>{count}</small>
+              </button>
+            ))}
+            {section === "history" && !!history.length && (
+              <button className="lib-clear-link" onClick={() => setConfirmClear(true)}>清空记录</button>
+            )}
           </div>
-        ) : (
-          <button onClick={() => setLoginOpen(true)}
-            className="w-full text-left rounded-(--r-lg) bg-s1 p-4 elev-1 flex items-center gap-3.5 pressable a-rise">
-            <Avatar size={56} icon={<IUser size={26} />} hue={220} ring />
-            <div className="flex-1 min-w-0">
-              <div className="text-[16px] font-bold text-on">未登录</div>
-              <div className="text-[11px] text-mut mt-0.5">登录后可同步点赞、收藏与评论</div>
-              <div className="flex gap-3 mt-2 text-[10.5px] text-mut">
-                <span>收藏 <b className="text-on">{favs.length}</b></span>
-                <span>观看 <b className="text-on">{history.length}</b></span>
-              </div>
-            </div>
-            <span className="flex items-center gap-0.5 h-8 pl-3 pr-2 rounded-full bg-primary text-on-primary text-[11.5px] font-semibold">
-              登录<IChevR size={13} />
-            </span>
-          </button>
-        )}
-
-        {/* 我的内容 */}
-        <div className="flex bg-s3 rounded-(--r-ctl) p-1 mt-4">
-          {([["fav", "我的收藏"], ["history", "观看历史"]] as const).map(([k, l]) => (
-            <button key={k} onClick={() => setTab(k)}
-              className={`flex-1 h-8 rounded-(--r-ctl) text-[12px] font-semibold pressable ${tab === k ? "tonal text-on-sec" : "text-mut"}`}
-              style={tab === k ? { background: "var(--p-sec)", color: "var(--p-primary)" } : undefined}>{l}</button>
-          ))}
-        </div>
-
-        <div className="mt-3">
-          {loading ? (
-            <div className="flex justify-center py-8"><div className="w-7 h-7 spinner" /></div>
-          ) : cards.length ? (
-            <div className="grid grid-cols-3 gap-2">
-              {cards.map((c) => {
-                const p = progressOf(c.id);
-                return (
-                <button key={c.id} onClick={() => push({
-                  kind: "feed", videoIds: cards.map((x) => x.id), index: cards.findIndex((x) => x.id === c.id),
-                  title: tab === "fav" ? "我的收藏" : "观看历史",
+          {!!cards.length && <div className="lib-posters">
+            {cards.map((card, index) => {
+              const p = history.find(h => h.id === card.id);
+              return (
+                <button key={card.id} className="lib-poster" onClick={() => push({
+                  kind: "feed", videoIds: cards.map(x => x.id), index,
+                  title: section === "fav" ? "我的收藏" : "观看历史",
                   startEp: p?.ep, startTime: p?.t,
-                })}
-                  className="relative rounded-(--r-sm) overflow-hidden bg-s1 elev-1 pressable" style={{ paddingTop: "133%" }}>
-                  <Img src={c.cover} />
-                  {!!p && (
-                    <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-black/65 text-[9.5px] text-white/90 leading-none">
-                      第 {p.ep} 集{p.t > 3 ? ` · ${fmtTime(p.t)}` : ""}
-                    </div>
-                  )}
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-1.5">
-                    <div className="text-[10.5px] text-white clamp-2 leading-tight">{c.title}</div>
+                })}>
+                  <div className="lib-poster-image">
+                    <Img src={card.cover} />
+                    {p && p.dur > 0 && <span className="lib-progress"><i style={{ width: Math.min(100, 100 * p.t / p.dur) + "%" }} /></span>}
                   </div>
+                  <strong className="clamp-2">{card.title}</strong>
+                  <small>{p ? `第 ${p.ep} 集 · ${fmtTime(p.t)}${p.dur > 0 ? " / " + fmtTime(p.dur) : ""}` : `共 ${card.episode_count} 集`}</small>
                 </button>
-                );
-              })}
+              );
+            })}
+          </div>}
+          {!ids.length ? (
+            <Empty icon={section === "fav" ? <IStar size={24} /> : <IClock size={24} />}
+              title={section === "fav" ? "还没有收藏" : "还没有观看记录"}
+              sub={section === "fav" ? "收藏的剧集会保存在这里" : "看过的剧集可以从上次的位置继续播放"}
+              action="浏览排行榜" onAction={() => push({ kind: "ranks" })} />
+          ) : loading ? <div className="spinner w-7 h-7 mx-auto my-10" /> : (
+            <div className="flex items-center justify-center gap-4 mt-6 text-sm">
+              {cards.length < visible.length && <button className="text-primary" onClick={() => setRetry(r => r + 1)}>重新加载缺失剧集</button>}
+              {limit < ids.length && <button className="lib-secondary" onClick={() => setLimit(n => n + batch)}>加载更多</button>}
             </div>
-          ) : (
-            <Empty icon={tab === "fav" ? <IStar size={24} /> : <IClock size={24} />}
-              title={tab === "fav" ? "还没有收藏" : "还没有观看记录"}
-              sub={tab === "fav" ? "在剧集页点收藏，之后就能在这里找到" : "看过的剧集会出现在这里"}
-              action="去逛逛" onAction={() => push({ kind: "ranks" })} />
-          )}
-          {cards.length > 0 && tab === "history" && (
-            <button onClick={clearHistory} className="mt-3 w-full h-9 rounded-(--r-ctl) bg-s3 text-[12px] text-mut pressable">清空观看历史</button>
           )}
         </div>
-
-        <div className="text-center text-[10px] text-dim mt-5">HGhub {APP_VERSION} · {platform === "android" ? "Android" : platform === "ios" ? "iOS" : platform === "macos" ? "macOS" : "Windows"} 客户端</div>
       </div>
-    </div>
+      <Modal open={confirmClear} onClose={() => setConfirmClear(false)}>
+        <div className="p-6">
+          <h2 className="text-lg font-bold">清空观看历史？</h2>
+          <p className="mt-2 text-sm text-mut">本机的观看记录和续播进度将一并删除。</p>
+          <div className="flex justify-end gap-2 mt-5">
+            <button className="lib-secondary" onClick={() => setConfirmClear(false)}>取消</button>
+            <button className="lib-action" onClick={() => { clearHistory(); setConfirmClear(false); }}>清空记录</button>
+          </div>
+        </div>
+      </Modal>
+    </>
   );
 }

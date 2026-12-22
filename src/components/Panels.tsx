@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, fmt, cover as imageCover } from "../api";
+import { api, fmt, fmtTime, cover as imageCover } from "../api";
 import { handleArticleClick, sanitizeHtml } from "../html";
 import type { Comment, CommentPage, Episode } from "../types";
 import { useStore } from "../store";
@@ -14,35 +14,37 @@ export function EpisodesPanel({ videoId, episodes, current, onPick, onClose, bar
 }) {
   const [asc, setAsc] = useState(true);
   const list = asc ? episodes : [...episodes].reverse();
+  const { history } = useStore();
+  const progress = history.find(item => item.id === videoId);
   return (
-    <div className="flex flex-col h-full">
-      {bare ? (
-        <div className="shrink-0 flex items-center gap-2 px-4 pb-2">
-          <span className="text-[10.5px] text-mut">共 {episodes.length} 集</span>
-          <button onClick={() => setAsc((v) => !v)} className="ml-auto text-[11px] text-primary pressable">{asc ? "倒序" : "正序"}</button>
-        </div>
-      ) : (
-        <div className="shrink-0 flex items-center gap-2 px-4 h-12">
-          <span className="text-[13.5px] font-bold text-on">选集</span>
-          <span className="text-[10.5px] text-mut">共 {episodes.length} 集</span>
-          <button onClick={() => setAsc((v) => !v)} className="ml-auto text-[11px] text-primary pressable">{asc ? "倒序" : "正序"}</button>
-          <button onClick={onClose} aria-label="关闭" className="w-7 h-7 rounded-full bg-s3 flex items-center justify-center text-mut pressable">
-            <IClose size={13} />
-          </button>
-        </div>
-      )}
+    <div className="lib-panel">
+      <header className="lib-panel-header">
+        {!bare && <h2>选集</h2>}
+        <span>共 {episodes.length} 集</span>
+        <button onClick={() => setAsc(v => !v)} className="ml-auto text-primary">{asc ? "倒序" : "正序"}</button>
+        {!bare && <button onClick={onClose} aria-label="关闭" className="lib-icon-btn"><IClose size={16} /></button>}
+      </header>
       <div className="flex-1 scroll-y px-4 pb-4">
-        <div className="grid grid-cols-4 gap-2">
-          {list.map((e) => (
-            <button key={e.ep_num} onClick={() => onPick(e.ep_num)}
-              className={`h-10 rounded-(--r-sm) text-[12px] font-semibold pressable ${e.ep_num === current ? "bg-primary text-on-primary" : "bg-s3 text-on/80"}`}>
-              {e.ep_num}
-            </button>
-          ))}
+        <div className="lib-episodes">
+          {list.map(e => {
+            const active = e.ep_num === current;
+            const saved = progress?.ep === e.ep_num ? progress : undefined;
+            return (
+              <button key={e.ep_num} onClick={() => onPick(e.ep_num)}
+                aria-current={active ? "true" : undefined} aria-label={`第 ${e.ep_num} 集`}>
+                {e.ep_num}
+                {saved && saved.dur > 0 && (
+                  <span className="lib-progress"><i style={{ width: Math.min(100, 100 * saved.t / saved.dur) + "%" }} /></span>
+                )}
+              </button>
+            );
+          })}
         </div>
-        {!episodes.length && <div className="text-center text-[11.5px] text-dim py-8">暂无剧集</div>}
+        {!episodes.length && <div className="text-center text-sm text-mut py-8">暂无剧集</div>}
       </div>
-      {!bare && <div className="shrink-0 px-4 py-2.5 text-[10.5px] text-dim bg-s2/60">剧集 ID {videoId} · 点选即切换播放</div>}
+      {progress && progress.t > 0 && (
+        <p className="text-xs text-mut px-4 pb-4 tabular-nums">看到第 {progress.ep} 集　{fmtTime(progress.t)}{progress.dur > 0 && ` / ${fmtTime(progress.dur)}`}</p>
+      )}
     </div>
   );
 }
@@ -100,12 +102,12 @@ export function CommentsPanel({ videoId, ep, total, kind = "video", onClose }: {
   };
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="shrink-0 flex items-center gap-2 px-4 h-12">
-        <span className="text-[13.5px] font-bold text-on">评论</span>
-        <span className="text-[10.5px] text-mut">{fmt(total)} · 第 {ep} 集</span>
-        <button onClick={onClose} aria-label="关闭" className="ml-auto w-7 h-7 rounded-full bg-s3 flex items-center justify-center text-mut pressable">
-          <IClose size={13} />
+    <div className="lib-panel">
+      <div className="lib-panel-header">
+        <h2>评论</h2>
+        <span className="text-mut">{fmt(total)} · 第 {ep} 集</span>
+        <button onClick={onClose} aria-label="关闭" className="ml-auto lib-icon-btn">
+          <IClose size={16} />
         </button>
       </div>
 
@@ -115,10 +117,10 @@ export function CommentsPanel({ videoId, ep, total, kind = "video", onClose }: {
             <Avatar size={32} name={c.nickname} hue={(c.user_id * 37) % 360} />
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-[11.5px] font-semibold text-on/90">{c.nickname}</span>
-                <span className="text-[10px] text-dim">{c.time}</span>
+                <span className="text-[13px] font-semibold text-on/90">{c.nickname}</span>
+                <span className="text-[11px] text-mut">{c.time}</span>
               </div>
-              <p className="text-[12.5px] text-on/80 mt-1 leading-relaxed whitespace-pre-wrap">{c.text}</p>
+              <p className="text-sm text-on/85 mt-1 leading-relaxed whitespace-pre-wrap">{c.text}</p>
               <div className="flex items-center gap-3 mt-1.5 text-[10.5px] text-dim">
                 <span className="flex items-center gap-1"><IHeart size={11} />{c.like_count || 0}</span>
                 {c.reply_count > 0 && <span>{c.reply_count} 条回复</span>}
@@ -128,14 +130,14 @@ export function CommentsPanel({ videoId, ep, total, kind = "video", onClose }: {
         )) : loading ? (
           <div className="flex justify-center py-10"><div className="w-7 h-7 spinner" /></div>
         ) : (
-          <Empty icon={<IHeart size={22} />} title="还没有评论" sub="来抢第一个沙发" />
+          <Empty icon={<IHeart size={22} />} title="还没有评论" sub="欢迎分享观后感" />
         )}
         {items.length > 0 && (
           <div className="flex justify-center py-4">
             {loading ? <div className="w-5 h-5 spinner" />
               : page < pages ? (
-                <button onClick={() => load(page + 1)} className="px-4 h-8 rounded-(--r-ctl) bg-s3 text-[11.5px] text-on/80 pressable">查看更多</button>
-              ) : <span className="text-[10.5px] text-dim">— 到底啦 —</span>}
+                <button onClick={() => load(page + 1)} className="px-4 h-8 rounded-[10px] bg-s3 text-[11.5px] text-on/80 pressable">查看更多</button>
+              ) : <span className="text-[10.5px] text-dim">已显示全部评论</span>}
           </div>
         )}
       </div>
@@ -145,9 +147,9 @@ export function CommentsPanel({ videoId, ep, total, kind = "video", onClose }: {
         <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)}
           onFocus={() => { if (!user) setLoginOpen(true); }}
           placeholder={user ? "说点什么…" : "登录后参与评论"}
-          className="flex-1 min-w-0 h-9 rounded-(--r-ctl) bg-s4 px-3.5 text-[12.5px] text-on placeholder-dim outline-none focus:bg-s3" />
-        <button type="submit" disabled={!text.trim() || sending}
-          className={`w-9 h-9 rounded-full flex items-center justify-center pressable ${text.trim() ? "brand-grad glow-neon" : "bg-s3 text-dim"}`}>
+          className="flex-1 min-w-0 h-9 rounded-[10px] bg-s4 px-3.5 text-[12.5px] text-on placeholder-dim outline-none focus:bg-s3" />
+        <button type="submit" aria-label="发送评论" disabled={!text.trim() || sending}
+          className={`w-9 h-9 rounded-[10px] flex items-center justify-center pressable ${text.trim() ? "bg-primary text-on-primary" : "bg-s3 text-dim"}`}>
           {sending ? <span className="w-4 h-4 spinner" /> : <ISendF size={16} />}
         </button>
       </form>
@@ -166,12 +168,12 @@ export function ArticlePanel({ title, html, cover, hot, onClose }: {
     });
   };
   return (
-    <div className="flex flex-col h-full">
-      <div className="shrink-0 flex items-center gap-2 px-4 h-12">
-        <span className="text-[13.5px] font-bold text-on">图文详情</span>
-        {hot ? <span className="text-[10.5px] text-mut">{fmt(hot)} 热度</span> : null}
-        <button onClick={onClose} aria-label="关闭" className="ml-auto w-7 h-7 rounded-full bg-s3 flex items-center justify-center text-mut pressable">
-          <IClose size={13} />
+    <div className="lib-panel">
+      <div className="lib-panel-header">
+        <h2>图文详情</h2>
+        {hot ? <span className="text-mut">{fmt(hot)} 热度</span> : null}
+        <button onClick={onClose} aria-label="关闭" className="ml-auto lib-icon-btn">
+          <IClose size={16} />
         </button>
       </div>
       <div className="flex-1 scroll-y px-4 pb-6">
