@@ -1,12 +1,13 @@
 # 开发与测试
 
-以下命令在仓库根目录执行。当前以 Apple Silicon Mac 为主要验证环境。移动端的浏览器布局检查只覆盖网页界面，原生安装、系统播放器和手势还需要相应平台验证。
+应用代码、依赖和构建配置集中在 [app/](../app/)。第一段命令从仓库根目录开始，后续命令在 `app/` 内执行。当前以 Apple Silicon Mac 为主要验证环境。移动端的浏览器布局检查只覆盖网页界面，原生安装、系统播放器和手势还需要相应平台验证。
 
 ## 在 macOS 运行
 
 准备 Xcode 命令行工具、Rust stable（项目声明的最低版本为 1.90）、Node.js 22.12 或更新版本和 pnpm 10。仓库已包含 Tauri CLI 依赖。
 
 ```sh
+cd app
 pnpm install --frozen-lockfile
 pnpm app:dev
 ```
@@ -21,7 +22,7 @@ pnpm app:build --bundles app
 
 构建会先执行类型检查并生成 `dist/`，随后编译 Rust 并打包。默认产物为 `src-tauri/target/release/bundle/macos/RepublicSex.app`。指定 `CARGO_TARGET_DIR` 时，产物位于该目录下的 `release/bundle/macos/`。
 
-[macOS 配置](../src-tauri/tauri.macos.conf.json) 使用本地临时签名（ad hoc）。此构建不含 Developer ID 公证。发布前请核对[许可证和署名](upstreams.md)。
+[macOS 配置](../app/src-tauri/tauri.macos.conf.json) 使用本地临时签名（ad hoc）。此构建不含 Developer ID 公证。发布前请核对[许可证和署名](upstreams.md)。
 
 ## 本地测试
 
@@ -62,4 +63,4 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- --ignored net:
 
 ## 其他平台
 
-Android 和 iOS 的原生工程由 Tauri 在 `src-tauri/gen/` 生成。准备好对应平台的 SDK 和签名环境后，分别使用 `pnpm android:init` 或 `pnpm ios:init` 初始化，再运行 `pnpm android:dev` 或 `pnpm ios:dev`。构建脚本和依赖版本见 [package.json](../package.json)。手动构建任务见 [GitHub Actions 配置](../.github/workflows/)。
+Android 和 iOS 的原生工程由 Tauri 在 `src-tauri/gen/` 生成。准备好对应平台的 SDK 和签名环境后，分别使用 `pnpm android:init` 或 `pnpm ios:init` 初始化，再运行 `pnpm android:dev` 或 `pnpm ios:dev`。构建脚本和依赖版本见 [package.json](../app/package.json)。手动构建任务见 [GitHub Actions 配置](../.github/workflows/)。

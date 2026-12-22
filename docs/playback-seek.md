@@ -4,7 +4,7 @@
 
 ## 启动样片服务
 
-需要 Python 3、FFmpeg 和[前端开发依赖](development.md)。在仓库根目录运行以下命令，保持当前终端开启。
+需要 Python 3、FFmpeg 和[前端开发依赖](development.md)。进入仓库的 `app/` 目录后运行以下命令，保持当前终端开启。
 
 ```sh
 seek_fixture_dir=$(mktemp -d)
@@ -17,7 +17,7 @@ ffmpeg -hide_banner -loglevel error \
 python3 tests/serve-seek-media.py "$seek_fixture_dir"
 ```
 
-在另一个终端执行 `pnpm dev --host 127.0.0.1`。打开[共用播放器](http://127.0.0.1:1420/tests/player-seek.html?diagnostics=1)并等待控制栏隐藏。测试页会检查进度条位置是否仍能接收点击，结果写入 `#results`。另可打开[帖子播放器](http://127.0.0.1:1420/tests/player-seek.html?diagnostics=1&legacy=1)手动复测。
+在另一个终端进入同一目录，执行 `pnpm dev --host 127.0.0.1`。打开[共用播放器](http://127.0.0.1:1420/tests/player-seek.html?diagnostics=1)并等待控制栏隐藏。测试页会检查进度条位置是否仍能接收点击，结果写入 `#results`。另可打开[帖子播放器](http://127.0.0.1:1420/tests/player-seek.html?diagnostics=1&legacy=1)手动复测。
 
 ## 操作和预期结果
 

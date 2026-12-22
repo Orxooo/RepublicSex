@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/logo.png" width="108" height="108" alt="">
+  <img src="app/public/logo.png" width="108" height="108" alt="">
 </p>
 
 <h1 align="center">RepublicSex</h1>
@@ -9,8 +9,9 @@
 </p>
 
 <p align="center">
-  <a href="README.en.md">English</a> ·
+  <a href="docs/README.en.md">English</a> ·
   <a href="#在-mac-上运行">从源码运行</a> ·
+  <a href="app/">源码</a> ·
   <a href="docs/README.md">文档</a> ·
   <a href="https://github.com/Orxooo/RepublicSex/issues/new/choose">反馈问题</a>
 </p>
@@ -51,7 +52,7 @@
 
 ```sh
 git clone https://github.com/Orxooo/RepublicSex.git
-cd RepublicSex
+cd RepublicSex/app
 pnpm install --frozen-lockfile
 pnpm app:dev
 ```
@@ -65,11 +66,11 @@ pnpm app:dev
 观看进度、搜索记录和偏好保存在本机。登录后，第三方服务的会话令牌以明文保存在应用数据目录。提交问题时请勿附上 `session.json`、带签名的播放地址或未经检查的完整日志。
 
 - [播放诊断](docs/playback-diagnostics.md) · [安全与本地数据](docs/security.md)
-- [文档与源码导航](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [问题反馈](https://github.com/Orxooo/RepublicSex/issues/new/choose)
+- [文档与源码导航](docs/README.md) · [贡献指南](.github/CONTRIBUTING.md) · [问题反馈](https://github.com/Orxooo/RepublicSex/issues/new/choose)
 
 ## 来源与许可
 
-RepublicSex 基于 [Minireel/HGhub](https://github.com/Minireel/HGhub) 的 [Apple 平台增强版](https://github.com/LNPANDY/HGhub-MacOS-iOS-Version) 继续开发。播放与线路切换参考了 [vps1986/hghub-clone](https://github.com/vps1986/hghub-clone)。界面图标来自 [Phosphor Icons](src/licenses/phosphor-icons.txt)。
+RepublicSex 基于 [Minireel/HGhub](https://github.com/Minireel/HGhub) 的 [Apple 平台增强版](https://github.com/LNPANDY/HGhub-MacOS-iOS-Version) 继续开发。播放与线路切换参考了 [vps1986/hghub-clone](https://github.com/vps1986/hghub-clone)。界面图标来自 [Phosphor Icons](app/src/licenses/phosphor-icons.txt)。
 
 源码采用 [PolyForm Noncommercial 1.0.0](LICENSE)，仅限非商业用途。分发时请附带许可条款或其网址，并保留[原始署名](docs/upstreams.md)。
 

@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    working-directory: app
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -16,10 +20,12 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10
+          package_json_file: app/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -41,7 +47,7 @@ jobs:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: app/src-tauri -> target
           key: android
 
       - run: pnpm install --frozen-lockfile
@@ -69,7 +75,7 @@ jobs:
           signer="$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
           version=$(node -p "require('./package.json').version")
           mkdir -p artifacts
-          cp LICENSE src/licenses/phosphor-icons.txt artifacts/
+          cp ../LICENSE src/licenses/phosphor-icons.txt artifacts/
           while IFS= read -r -d '' apk; do
             abi=$(basename "$(dirname "$(dirname "$apk")")")
             out="artifacts/RepublicSex_${version}_${abi}.apk"
@@ -83,5 +89,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: RepublicSex-Android
-          path: artifacts/*
+          path: app/artifacts/*
           if-no-files-found: error

@@ -16,4 +16,4 @@ RepublicSex 从 HGhub 的 Apple 平台增强版继续开发，使用独立的版
 Required Notice: Copyright (c) 2026 HGhub contributors (https://github.com/Minireel/HGhub)
 ```
 
-界面图标使用 [Phosphor Icons](https://github.com/phosphor-icons/react)，其 [MIT 声明](../src/licenses/phosphor-icons.txt) 随附在项目中。客户端使用的第三方服务及其内容由各自的提供方管理。
+界面图标使用 [Phosphor Icons](https://github.com/phosphor-icons/react)，其 [MIT 声明](../app/src/licenses/phosphor-icons.txt) 随附在项目中。客户端使用的第三方服务及其内容由各自的提供方管理。

@@ -1,6 +1,6 @@
 # RepublicSex 分流示例
 
-这些可选规则沿用 `hghub` 文件名，兼容已有配置。规则只影响所匹配域名的网络路由。账号信任范围及目标地址检查见[安全与本地数据](../docs/security.md)。
+这些可选规则沿用 `hghub` 文件名，兼容已有配置。规则只影响所匹配域名的网络路由。账号信任范围及目标地址检查见[安全与本地数据](../security.md)。
 
 ## 覆盖范围
 
@@ -8,12 +8,12 @@
 
 | 匹配方式 | 域名 | 用途 |
 | --- | --- | --- |
-| 后缀 | `huangguoai.com`、`huangguoai.ai` | [两个固定站点](../src-tauri/src/lines.rs) |
+| 后缀 | `huangguoai.com`、`huangguoai.ai` | [两个固定站点](../../app/src-tauri/src/lines.rs) |
 | 精确 | `huangguoai.pages.dev` | 镜像地址发布页及其脚本 |
 | 后缀 | `drleao.cn`、`hzjvlo.cn`、`xxbgwypx.cc` | 历史媒体和镜像样本，服务方可更换域名 |
 | 精确 | `api.github.com`、`github.com` | 版本信息和项目页面，也会匹配其他程序对相同域名的访问 |
 
-[自动切换逻辑](../src-tauri/src/failover.rs)中的备用站点 `hg.45678.eu.org`、`hg1.45678.eu.org` 和 `sp1.45678.eu.org` 未包含在这组静态规则中。动态镜像、封面、播放清单、分片及重定向还可能使用其他域名。如果只有部分资源加载失败，请对照本机代理日志检查实际命中情况。
+[自动切换逻辑](../../app/src-tauri/src/failover.rs)中的备用站点 `hg.45678.eu.org`、`hg1.45678.eu.org` 和 `sp1.45678.eu.org` 未包含在这组静态规则中。动态镜像、封面、播放清单、分片及重定向还可能使用其他域名。如果只有部分资源加载失败，请对照本机代理日志检查实际命中情况。
 
 ## Mihomo
 
@@ -61,7 +61,7 @@ rules:
 
 以上路由动作写法适用于 sing-box 1.11 及以上。1.10 使用相同源规则集时，删除路由项中的 `"action": "route"`。
 
-需要二进制规则集时可使用已编译的 [hghub.srs](hghub.srs)，将配置的 `format` 改为 `binary`、`path` 改为 `./rules/hghub.srs`。可在修改 JSON 后执行以下命令重新编译规则。
+需要二进制规则集时可使用已编译的 [hghub.srs](hghub.srs)，将配置的 `format` 改为 `binary`、`path` 改为 `./rules/hghub.srs`。修改 JSON 后，在仓库的 `docs/` 目录执行以下命令重新编译规则。
 
 ```sh
 sing-box rule-set compile --output rules/hghub.srs rules/hghub.json

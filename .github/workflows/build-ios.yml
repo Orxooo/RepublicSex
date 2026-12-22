@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    working-directory: app
+
 jobs:
   ios:
     runs-on: macos-latest
@@ -18,17 +22,19 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10
+          package_json_file: app/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: app/src-tauri -> target
           key: ios-build
 
       - name: Install dependencies
@@ -62,12 +68,12 @@ jobs:
             exit 1
           fi
           mkdir -p artifacts Payload
-          cp LICENSE src/licenses/phosphor-icons.txt artifacts/
+          cp ../LICENSE src/licenses/phosphor-icons.txt artifacts/
           ditto "$app" "Payload/$(basename "$app")"
           zip -qry "artifacts/RepublicSex_${version}_ios_unsigned.ipa" Payload
 
       - uses: actions/upload-artifact@v4
         with:
           name: RepublicSex-iOS-unsigned
-          path: artifacts/*
+          path: app/artifacts/*
           if-no-files-found: error

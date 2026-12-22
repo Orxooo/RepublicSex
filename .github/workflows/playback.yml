@@ -12,19 +12,27 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    working-directory: app
+
 jobs:
   playback:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           version: 10
+          package_json_file: app/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - name: Install local media generator and headless browser
         run: |
@@ -40,6 +48,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playback-diagnostics
-          path: test-results/
+          path: app/test-results/
           retention-days: 7
           if-no-files-found: warn

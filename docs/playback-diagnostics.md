@@ -42,6 +42,8 @@ Rust 接收完整分片后再返回给播放器。分析上游响应头等待与
 
 ## 用本地样片排查
 
+请在仓库的 `app/` 目录中执行以下命令。
+
 参见[开发与测试](development.md)安装依赖。以下命令使用模拟业务数据和本地 HLS 分片，测试过程会拦截外部访问。
 
 ```sh
@@ -66,4 +68,4 @@ pnpm test:playback --scenarios seek,decode
 
 浏览器测试使用真实 React 控件与 hls.js。要检查 macOS 原生 WebKit、Rust 媒体代理或实际 CDN，请用安装版复现。手动操作样片的步骤见[进度条复测](playback-seek.md)。
 
-实现见 [前端诊断](../src/playbackDiagnostics.ts)、[日志处理](../src-tauri/src/playback_log.rs) 和 [播放测试](../scripts/test-playback.mjs)。
+实现见 [前端诊断](../app/src/playbackDiagnostics.ts)、[日志处理](../app/src-tauri/src/playback_log.rs) 和 [播放测试](../app/scripts/test-playback.mjs)。

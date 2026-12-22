@@ -1,17 +1,17 @@
-<p align="center"><img src="public/logo.png" width="108" height="108" alt=""></p>
+<p align="center"><img src="../app/public/logo.png" width="108" height="108" alt=""></p>
 
 <h1 align="center">RepublicSex</h1>
 
 <p align="center">Watch short dramas on your Mac and keep an episode playing while you browse.</p>
 
 <p align="center">
-  <a href="README.md">简体中文</a> ·
+  <a href="../README.md">简体中文</a> ·
   <a href="#build-on-macos">Build on macOS</a> ·
-  <a href="docs/README.md">Documentation in Chinese</a> ·
+  <a href="README.md">Documentation in Chinese</a> ·
   <a href="https://github.com/Orxooo/RepublicSex/issues/new/choose">Report an issue</a>
 </p>
 
-![The dark player with a queue and floating controls](docs/assets/player.jpg)
+![The dark player with a queue and floating controls](assets/player.jpg)
 
 **RepublicSex 0.0.1** is a third-party short drama player built with Tauri 2, React, TypeScript and Rust. The app has a Chinese interface. Local builds, launch and playback have been verified on Apple Silicon Macs.
 
@@ -21,7 +21,7 @@ The third-party service contains adult material. This project is intended for ad
 
 Choose the mini player in the home playback controls to browse categories without interrupting your episode. Drag the bottom bar to move the player. Restore it to return to the same episode and position. The adjacent system Picture in Picture control lets you watch over other apps where supported.
 
-![Light mode with the mini player over the catalog](docs/assets/floating.jpg)
+![Light mode with the mini player over the catalog](assets/floating.jpg)
 
 - Browse new arrivals, originals, collections and three rankings. The app labels the fallback chart when the primary trending page is unavailable.
 - Shuffle the queue or filter out titles in your local history of up to 80 shows.
@@ -41,7 +41,7 @@ Install Xcode Command Line Tools, stable Rust, Node.js 22.12 or newer and pnpm 1
 
 ```sh
 git clone https://github.com/Orxooo/RepublicSex.git
-cd RepublicSex
+cd RepublicSex/app
 pnpm install --frozen-lockfile
 pnpm app:dev
 ```
@@ -52,12 +52,12 @@ Run `pnpm app:build --bundles app` to create an ad hoc signed, unnotarized app a
 
 The app stores viewing progress, searches and preferences locally. Signing in saves the service session token in a plaintext file in the app data directory. Keep `session.json`, signed stream URLs, account details and unredacted logs out of public reports.
 
-See the [contribution guide](CONTRIBUTING.md), [development notes](docs/development.md) and [data storage guide](docs/security.md).
+See the [contribution guide](../.github/CONTRIBUTING.md), [development notes](development.md) and [data storage guide](security.md).
 
 ## Credits and license
 
-RepublicSex continues the [Apple adaptation](https://github.com/LNPANDY/HGhub-MacOS-iOS-Version) of [Minireel/HGhub](https://github.com/Minireel/HGhub). The project drew on [vps1986/hghub-clone](https://github.com/vps1986/hghub-clone) for playback and failover. Interface icons are from [Phosphor Icons](src/licenses/phosphor-icons.txt).
+RepublicSex continues the [Apple adaptation](https://github.com/LNPANDY/HGhub-MacOS-iOS-Version) of [Minireel/HGhub](https://github.com/Minireel/HGhub). The project drew on [vps1986/hghub-clone](https://github.com/vps1986/hghub-clone) for playback and failover. Interface icons are from [Phosphor Icons](../app/src/licenses/phosphor-icons.txt).
 
-[PolyForm Noncommercial 1.0.0](LICENSE) permits noncommercial use. When distributing copies, include the terms or their URL and retain the [required notice](docs/upstreams.md).
+[PolyForm Noncommercial 1.0.0](../LICENSE) permits noncommercial use. When distributing copies, include the terms or their URL and retain the [required notice](upstreams.md).
 
 > Required Notice: Copyright (c) 2026 HGhub contributors (https://github.com/Minireel/HGhub)

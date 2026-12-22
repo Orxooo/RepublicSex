@@ -6,13 +6,13 @@ node_modules/
 dist/
 dist-ssr/
 test-results/
-src-tauri/target/
-src-tauri/gen/
+app/src-tauri/target/
+app/src-tauri/gen/
 *.local
 
 # 编辑器 / 系统
-.vscode/*
-!.vscode/extensions.json
+**/.vscode/*
+!**/.vscode/extensions.json
 .idea/
 .DS_Store
 Thumbs.db

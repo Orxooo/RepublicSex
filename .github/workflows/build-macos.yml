@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    working-directory: app
+
 jobs:
   macos:
     runs-on: macos-latest
@@ -31,17 +35,19 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10
+          package_json_file: app/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: app/src-tauri -> target
           key: macos-${{ matrix.target }}
 
       - name: Install dependencies
@@ -60,7 +66,7 @@ jobs:
           stage=$(mktemp -d)
           mkdir -p artifacts
           ditto "$app" "$stage/RepublicSex.app"
-          cp LICENSE src/licenses/phosphor-icons.txt "$stage/"
+          cp ../LICENSE src/licenses/phosphor-icons.txt "$stage/"
           tar -czf "artifacts/RepublicSex_${version}_${ARCH}.app.tar.gz" -C "$stage" RepublicSex.app LICENSE phosphor-icons.txt
           ln -s /Applications "$stage/Applications"
           hdiutil create -volname "RepublicSex $version" -srcfolder "$stage" -fs HFS+ -format UDZO \
@@ -69,5 +75,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: RepublicSex-macOS-${{ matrix.arch }}
-          path: artifacts/*
+          path: app/artifacts/*
           if-no-files-found: error

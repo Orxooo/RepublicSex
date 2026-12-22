@@ -17,7 +17,7 @@
 
 「设置 → 本地数据 → 清理缓存」清理 Rust 进程中的媒体缓存。登录和观看历史独立保存。退出账号会清除本地会话，观看记录可在「我的片库」单独清空。
 
-实现见 [session.rs](../src-tauri/src/session.rs)、[store.tsx](../src/store.tsx) 和 [media.rs](../src-tauri/src/media.rs)。
+实现见 [session.rs](../app/src-tauri/src/session.rs)、[store.tsx](../app/src/store.tsx) 和 [media.rs](../app/src-tauri/src/media.rs)。
 
 ## 账号与线路
 
@@ -27,20 +27,20 @@
 - **自动切换**仅用于部分读取请求。遇到疑似线路故障时，客户端先匿名探测当前线路的首页数据接口。探测也失败时，才按顺序尝试后续线路。自动选择不会覆盖手动偏好，原有令牌仍只对原站点生效。
 - **重定向**方面，业务接口仅允许无请求体、无令牌的 GET 跟随 301、302、303。播放地址请求、登录和注册不会跟随重定向。
 
-实现见 [业务命令](../src-tauri/src/api.rs)、[线路切换](../src-tauri/src/failover.rs)、[请求实现](../src-tauri/src/net.rs)。
+实现见 [业务命令](../app/src-tauri/src/api.rs)、[线路切换](../app/src-tauri/src/failover.rs)、[请求实现](../app/src-tauri/src/net.rs)。
 
 ## 页面与网络
 
-[正文处理](../src/html.ts)使用 DOMPurify 在图片和链接改写前后进行清洗。严格模式仅保留必要的 HTML 排版、链接和图片。外链交给系统浏览器处理，主窗口限制导航。[应用配置](../src-tauri/tauri.conf.json)中的内容安全策略限制脚本、媒体和网络来源。
+[正文处理](../app/src/html.ts)使用 DOMPurify 在图片和链接改写前后进行清洗。严格模式仅保留必要的 HTML 排版、链接和图片。外链交给系统浏览器处理，主窗口限制导航。[应用配置](../app/src-tauri/tauri.conf.json)中的内容安全策略限制脚本、媒体和网络来源。
 
-[媒体协议](../src-tauri/src/lib.rs)处理封面、HLS 清单和分片。严格模式检查请求来源，兼容没有 `Origin` 头的请求及 `Origin: null`。开发环境还允许本机或明确配置的 `TAURI_DEV_HOST` 通过 1420 端口访问。
+[媒体协议](../app/src-tauri/src/lib.rs)处理封面、HLS 清单和分片。严格模式检查请求来源，兼容没有 `Origin` 头的请求及 `Origin: null`。开发环境还允许本机或明确配置的 `TAURI_DEV_HOST` 通过 1420 端口访问。
 
-[网络策略](../src-tauri/src/network_policy.rs)只接受不含用户名或密码的 HTTP(S) 地址。严格模式会检查全部 DNS 结果，拒绝普通内网、回环和保留地址，包含此类地址的混合结果也会被拒绝。连接客户端按模式、主机和端口隔离，校验过的地址最多复用 30 秒。媒体请求最多跟随 5 次重定向，逐跳核验，并阻止从 HTTPS 降级到 HTTP。
+[网络策略](../app/src-tauri/src/network_policy.rs)只接受不含用户名或密码的 HTTP(S) 地址。严格模式会检查全部 DNS 结果，拒绝普通内网、回环和保留地址，包含此类地址的混合结果也会被拒绝。连接客户端按模式、主机和端口隔离，校验过的地址最多复用 30 秒。媒体请求最多跟随 5 次重定向，逐跳核验，并阻止从 HTTPS 降级到 HTTP。
 
 ### 代理和 IPv6
 
 - 为兼容 FakeIP，客户端放行 `198.18.0.0/15`。依赖其他 FakeIP 地址池或 DNS64 合成地址的网络可能无法直连。
-- 系统代理及 `HGHUB_PROXY` 可能自行解析或重映射地址。客户端无法确认代理最终连接的地址，请使用可信代理。可选的域名规则见[分流示例](../rules/README.md)。
+- 系统代理及 `HGHUB_PROXY` 可能自行解析或重映射地址。客户端无法确认代理最终连接的地址，请使用可信代理。可选的域名规则见[分流示例](rules/README.md)。
 
 ### 兼容模式
 
