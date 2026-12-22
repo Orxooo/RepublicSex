@@ -1,0 +1,65 @@
+# 开发与测试
+
+以下命令在仓库根目录执行。当前以 Apple Silicon Mac 为主要验证环境。移动端的浏览器布局检查只覆盖网页界面，原生安装、系统播放器和手势还需要相应平台验证。
+
+## 在 macOS 运行
+
+准备 Xcode 命令行工具、Rust stable（项目声明的最低版本为 1.90）、Node.js 22.12 或更新版本和 pnpm 10。仓库已包含 Tauri CLI 依赖。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm app:dev
+```
+
+开发窗口会请求实际内容服务。Tauri 会自动启动 Vite，占用本机端口 `1420`。只运行 `pnpm dev` 时，浏览器缺少 Tauri 原生命令，适合打开下方的测试页。
+
+## 构建本机应用
+
+```sh
+pnpm app:build --bundles app
+```
+
+构建会先执行类型检查并生成 `dist/`，随后编译 Rust 并打包。默认产物为 `src-tauri/target/release/bundle/macos/RepublicSex.app`。指定 `CARGO_TARGET_DIR` 时，产物位于该目录下的 `release/bundle/macos/`。
+
+[macOS 配置](../src-tauri/tauri.macos.conf.json) 使用本地临时签名（ad hoc）。此构建不含 Developer ID 公证。发布前请核对[许可证和署名](upstreams.md)。
+
+## 本地测试
+
+安装依赖后，先执行以下命令。直接调用 Cargo 之前先构建前端，Tauri 编译阶段会读取 `dist/`。
+
+```sh
+pnpm build
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+```
+
+浏览器测试使用本地页面和模拟接口。首次运行需要下载 Chromium。播放测试还需要命令行可用的 FFmpeg，包含 libx264 与 AAC 编码器。
+
+```sh
+pnpm exec playwright-core install chromium
+pnpm test:api-loading
+pnpm test:playback
+```
+
+| 命令 | 主要检查 | 结果目录 |
+| --- | --- | --- |
+| `pnpm test:api-loading` | 首页错误与重试、分类刷新、排序、专题、榜单和搜索 | `test-results/api-loading/` |
+| `pnpm test:playback` | 进度条、暂停、解码恢复、切页与缓冲 | `test-results/playback/` |
+
+每次运行会新建独立目录。各场景及报告阅读方法见[播放诊断](playback-diagnostics.md)。针对 macOS WebKit 取消请求时的异常处理，可另行运行 `bash scripts/test-macos-webkit-exception.sh`。
+
+手动验证文章清洗和安全设置时，运行 `pnpm dev --host 127.0.0.1`，在浏览器打开 [正文清洗测试](http://127.0.0.1:1420/tests/html-security.html) 或 [设置持久化测试](http://127.0.0.1:1420/tests/security-settings.html)。测试页会显示结果。
+
+## 按需检查真实服务
+
+以下命令会请求第三方服务。第一组读取公开目录、榜单和分类排序，第二组请求首页与实际播放资源。默认的 Rust 测试会跳过这几项。
+
+```sh
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- --ignored catalog::tests::live
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- --ignored net::tests::live_public_feed media::tests::live_play_chain
+```
+
+如果本地样片正常而联网失败，先记录失败发生在目录、播放地址还是媒体传输阶段。真实结果会受到线路、内容是否仍可用和上游接口变动影响。其他标记为 `#[ignore]` 的测试可能需要专用代理、临时目录或有效的封面地址，运行前请查看对应测试说明。
+
+## 其他平台
+
+Android 和 iOS 的原生工程由 Tauri 在 `src-tauri/gen/` 生成。准备好对应平台的 SDK 和签名环境后，分别使用 `pnpm android:init` 或 `pnpm ios:init` 初始化，再运行 `pnpm android:dev` 或 `pnpm ios:dev`。构建脚本和依赖版本见 [package.json](../package.json)。手动构建任务见 [GitHub Actions 配置](../.github/workflows/)。
