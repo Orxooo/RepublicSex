@@ -1,14 +1,14 @@
 [package]
-name = "huangguo-client"
-version = "0.1.1"
-description = "HGhub · 黄果短剧跨平台客户端 (macOS & iOS 增强版)"
+name = "republicsex"
+version = "0.0.1"
+description = "RepublicSex"
 authors = ["HGhub"]
 license = "PolyForm-Noncommercial-1.0.0"
 edition = "2021"
 rust-version = "1.90"
 
 [lib]
-name = "huangguo_client_lib"
+name = "republicsex_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -29,6 +29,7 @@ time = { version = "0.3", features = ["formatting"] }
 # 症状正是「浏览器能开官网、HGhub 打不开」。见 src/net.rs 顶部说明。
 reqwest = { version = "0.12", default-features = false, features = [
   "rustls-tls",
+  "http2",
   "system-proxy",
   "gzip",
   "brotli",

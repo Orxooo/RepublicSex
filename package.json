@@ -1,8 +1,8 @@
 {
-  "name": "hghub-macos-ios",
-  "description": "HGhub · 黄果短剧跨平台客户端 (macOS & iOS 增强版)",
+  "name": "republicsex",
+  "description": "RepublicSex",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.0.1",
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {

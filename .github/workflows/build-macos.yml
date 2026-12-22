@@ -73,14 +73,14 @@ jobs:
           found_dmg=0
           for f in $(find src-tauri/target -name '*.dmg'); do
             echo "发现 DMG: $f"
-            cp "$f" "artifacts/HGhub_${V}_${{ matrix.arch }}.dmg"
+            cp "$f" "artifacts/RepublicSex_${V}_${{ matrix.arch }}.dmg"
             found_dmg=1
           done
           
           # 打包 .app 绿色压缩包（便于不需要 DMG 安装的用户直接拖拽）
-          for app in $(find src-tauri/target -name 'HGhub.app' -type d); do
+          for app in $(find src-tauri/target -name 'RepublicSex.app' -type d); do
             echo "发现 APP: $app"
-            tar -czf "artifacts/HGhub_${V}_${{ matrix.arch }}.app.tar.gz" -C "$(dirname "$app")" "HGhub.app"
+            tar -czf "artifacts/RepublicSex_${V}_${{ matrix.arch }}.app.tar.gz" -C "$(dirname "$app")" "RepublicSex.app"
           done
           
           ls -lh artifacts/
@@ -92,7 +92,7 @@ jobs:
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
-          name: HGhub-macOS-${{ matrix.arch }}
+          name: RepublicSex-macOS-${{ matrix.arch }}
           path: artifacts/*
           if-no-files-found: error
 
@@ -124,22 +124,22 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}-macos
-          name: HGhub v${{ steps.ver.outputs.version }} macOS 专属版
+          name: RepublicSex v${{ steps.ver.outputs.version }} macOS 专属版
           body: |
-            ## HGhub macOS 编译发布版 (v${{ steps.ver.outputs.version }})
+            ## RepublicSex macOS 编译发布版 (v${{ steps.ver.outputs.version }})
 
-            本项目为 [Minireel/HGhub](https://github.com/Minireel/HGhub) 官方源码针对 macOS 平台的编译产物。
+            本项目为 [Minireel/HGhub](https://github.com/Minireel/HGhub) 衍生的独立 macOS 客户端。
             原项目已在 PR #1 完成 macOS 适配支持，但官方尚未在 Release 页面发布 Mac 版产物。
 
             ### 下载说明
-            - **Apple Silicon (M1/M2/M3/M4 系列芯片)**: 推荐下载 `HGhub_${{ steps.ver.outputs.version }}_arm64.dmg`
-            - **Intel 芯片**: 推荐下载 `HGhub_${{ steps.ver.outputs.version }}_x64.dmg`
-            - **通用双架构版 (全机型支持)**: 推荐下载 `HGhub_${{ steps.ver.outputs.version }}_universal.dmg`
+            - **Apple Silicon (M1/M2/M3/M4 系列芯片)**: 推荐下载 `RepublicSex_${{ steps.ver.outputs.version }}_arm64.dmg`
+            - **Intel 芯片**: 推荐下载 `RepublicSex_${{ steps.ver.outputs.version }}_x64.dmg`
+            - **通用双架构版 (全机型支持)**: 推荐下载 `RepublicSex_${{ steps.ver.outputs.version }}_universal.dmg`
 
             ### macOS 首次打开说明（绕过未签名提示）
             由于开源个人构建未购买苹果开发者企业证书签名与公证，首次打开若提示“已损坏”或“无法打开”，请在「终端」中执行以下命令清除隔离属性：
             ```bash
-            sudo xattr -rd com.apple.quarantine /Applications/HGhub.app
+            sudo xattr -rd com.apple.quarantine /Applications/RepublicSex.app
             ```
           files: artifacts/*
           fail_on_unmatched_files: true

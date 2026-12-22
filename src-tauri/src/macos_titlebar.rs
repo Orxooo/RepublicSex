@@ -15,7 +15,7 @@ use tauri::{LogicalPosition, WebviewWindowBuilder};
 const MAIN_WINDOW: &str = "main";
 
 /// 前端标题栏高度（逻辑像素），须与 src/index.css 中 `.win-titlebar` 的 `height` 保持一致。
-const TITLEBAR_HEIGHT: f64 = 44.0;
+const TITLEBAR_HEIGHT: f64 = 68.0;
 
 /// 系统红绿灯按钮的几何信息（逻辑像素）。
 #[derive(Debug, Clone, Copy, PartialEq)]

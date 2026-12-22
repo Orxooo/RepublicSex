@@ -88,18 +88,18 @@ jobs:
           IPA_PATH=$(find src-tauri/gen/apple -name "*.ipa" 2>/dev/null | head -n 1 || true)
           if [ -n "$IPA_PATH" ] && [ -f "$IPA_PATH" ]; then
             echo "=== 发现生成的 IPA: $IPA_PATH ==="
-            cp "$IPA_PATH" "artifacts/HGhub_${V}_ios.ipa"
+            cp "$IPA_PATH" "artifacts/RepublicSex_${V}_ios.ipa"
           fi
 
           # 4. 若未直接生成 IPA，寻找 .app 或通过 xcodebuild 归档编译
-          if [ ! -s "artifacts/HGhub_${V}_ios.ipa" ]; then
+          if [ ! -s "artifacts/RepublicSex_${V}_ios.ipa" ]; then
             APP_PATH=$(find src-tauri/gen/apple -name "*.app" -type d 2>/dev/null | head -n 1 || true)
             if [ -z "$APP_PATH" ]; then
               echo "=== 未在 gen/apple 找到 .app，调用 xcodebuild 编译 Release ==="
               PROJECT_PATH=$(find src-tauri/gen/apple -name "*.xcodeproj" 2>/dev/null | head -n 1 || true)
               SCHEME_NAME=$(xcodebuild -list -project "$PROJECT_PATH" 2>/dev/null | awk '/Schemes:/{flag=1;next} flag && NF{print $1;exit}' || true)
               if [ -z "$SCHEME_NAME" ]; then
-                SCHEME_NAME="huangguo-client_iOS"
+                SCHEME_NAME="republicsex_iOS"
               fi
               echo "项目: $PROJECT_PATH, Scheme: $SCHEME_NAME"
               xcodebuild build \
@@ -119,20 +119,20 @@ jobs:
               rm -rf Payload
               mkdir -p Payload
               cp -r "$APP_PATH" Payload/
-              zip -qr "artifacts/HGhub_${V}_ios.ipa" Payload
+              zip -qr "artifacts/RepublicSex_${V}_ios.ipa" Payload
               rm -rf Payload
             fi
           fi
 
-          if [ -s "artifacts/HGhub_${V}_ios.ipa" ]; then
+          if [ -s "artifacts/RepublicSex_${V}_ios.ipa" ]; then
             echo "=== IPA 打包成功 ==="
             ls -lh artifacts/
 
             # 5. 校验 IPA 是否为真正的生产包（验证不含 localhost:1420 且静态资源嵌入）
             echo "=== 校验生产包模式 ==="
             mkdir -p /tmp/verify_ipa
-            unzip -q -o "artifacts/HGhub_${V}_ios.ipa" -d /tmp/verify_ipa
-            BIN_PATH=$(find /tmp/verify_ipa -type f -name "HGhub" | head -n 1 || true)
+            unzip -q -o "artifacts/RepublicSex_${V}_ios.ipa" -d /tmp/verify_ipa
+            BIN_PATH=$(find /tmp/verify_ipa -type f -name "RepublicSex" | head -n 1 || true)
             if [ -n "$BIN_PATH" ]; then
               if strings "$BIN_PATH" | grep -q "localhost:1420"; then
                 echo "::error::警告：构建产物依然包含 localhost:1420，处于 dev 模式！"
@@ -149,7 +149,7 @@ jobs:
       - name: 上传 IPA 产物
         uses: actions/upload-artifact@v4
         with:
-          name: HGhub-iOS-IPA
+          name: RepublicSex-iOS-IPA
           path: artifacts/*
           if-no-files-found: error
 
@@ -160,7 +160,7 @@ jobs:
         run: |
           V="${{ steps.ver.outputs.version }}"
           TAG="v${V}-ios"
-          NOTES="## HGhub iOS 增强版 (v${V})
+          NOTES="## RepublicSex iOS 增强版 (v${V})
 
           ### ✨ 核心特性
           - **沉浸式竖屏刷剧流**：支持首页无限推荐流、题材分类、三大榜单（热门/推荐/潜力）、搜索、吃瓜社区图文与视频帖、选集与历史续播。
@@ -174,16 +174,16 @@ jobs:
           - **多线路与镜像测速**：内置固定主备线路 + 自动抓取最新镜像域名 + 一键延迟测速切换。
 
           ### 📲 安装说明（免证书生产包 \`.ipa\`）
-          1. **TrollStore（巨魔商店）**：下载 \`HGhub_${V}_ios.ipa\` 后直接导入巨魔永久安装。
+          1. **TrollStore（巨魔商店）**：下载 \`RepublicSex_${V}_ios.ipa\` 后直接导入巨魔永久安装。
           2. **AltStore / SideStore / Sideloadly**：使用个人 Apple ID 自签安装。
           3. **轻松签（ESign）/ 牛蛙助手 / Feather / 全能签**：导入证书签名后直接安装。"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" artifacts/*.ipa --clobber
-            gh release edit "$TAG" --title "HGhub v${V} iOS 正式版" --notes "$NOTES" --prerelease=false --latest
+            gh release edit "$TAG" --title "RepublicSex v${V} iOS 正式版" --notes "$NOTES" --prerelease=false --latest
           else
             gh release create "$TAG" artifacts/*.ipa \
-              --title "HGhub v${V} iOS 正式版" \
+              --title "RepublicSex v${V} iOS 正式版" \
               --notes "$NOTES" \
               --latest
           fi
