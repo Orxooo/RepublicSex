@@ -8,14 +8,14 @@ export function Avatar({ hue = 250, icon, name, size = 40, ring = false, classNa
   hue?: number; icon?: React.ReactNode; name?: string; size?: number; ring?: boolean; className?: string;
 }) {
   const inner = (
-    <div className="w-full h-full rounded-full flex items-center justify-center overflow-hidden font-semibold"
+    <div className="w-full h-full rounded-[24%] flex items-center justify-center overflow-hidden font-semibold"
       style={{ background: `hsl(${hue} 22% 30%)`, color: `hsl(${hue} 70% 88%)` }}>
       {icon ?? <span style={{ fontSize: size * 0.42 }} className="leading-none">{(name || "H").replace(/^@/, "")[0].toUpperCase()}</span>}
     </div>
   );
   return (
     <div className={`shrink-0 ${className}`} style={{ width: size, height: size }}>
-      {ring ? <div className="w-full h-full rounded-full p-[2px] bg-primary"><div className="w-full h-full rounded-full bg-bg p-[2px]">{inner}</div></div> : inner}
+      {ring ? <div className="w-full h-full rounded-lg p-[2px] bg-primary"><div className="w-full h-full rounded-lg bg-bg p-[2px]">{inner}</div></div> : inner}
     </div>
   );
 }
@@ -34,7 +34,7 @@ export function Sheet({ open, onClose, children, z = "z-40" }: { open: boolean; 
         style={{ background: "rgba(0,0,0,.55)" }} onClick={onClose} />
       <div className={`absolute bottom-0 inset-x-0 bg-s2 elev-3 overflow-hidden ${open ? "a-sheet" : "a-sheet-out"}`}
         style={{ paddingBottom: "var(--sab, 0px)", borderTopLeftRadius: "var(--r-lg)", borderTopRightRadius: "var(--r-lg)" }}>
-        <div className="pt-3 pb-1 flex justify-center"><div className="w-8 h-1 rounded-full bg-dim/70" /></div>
+        <div className="pt-3 pb-1 flex justify-center"><div className="w-8 h-1 rounded-none bg-dim/70" /></div>
         {children}
       </div>
     </div>
@@ -63,8 +63,8 @@ export function Modal({ open, onClose, children, width = 340 }: { open: boolean;
 export function Toggle({ on, onChange, label, disabled = false }: { on: boolean; onChange: (b: boolean) => void; label?: string; disabled?: boolean }) {
   return (
     <button disabled={disabled} onClick={() => onChange(!on)} aria-pressed={on} aria-label={label}
-      className={`relative w-[46px] h-[26px] rounded-full transition-colors duration-200 disabled:opacity-50 disabled:cursor-wait ${on ? "bg-primary" : "bg-s4"}`}>
-      <span className={`absolute top-[3px] w-5 h-5 rounded-full elev-1 transition-all duration-200 ${on ? "left-[23px] bg-on-primary" : "left-[3px] bg-mut"}`} />
+      className={`relative w-[46px] h-[26px] rounded-[7px] transition-colors duration-200 disabled:opacity-50 disabled:cursor-wait ${on ? "bg-primary" : "bg-s4"}`}>
+      <span className={`absolute top-[3px] w-5 h-5 rounded-[5px] elev-1 transition-all duration-200 ${on ? "left-[23px] bg-on-primary" : "left-[3px] bg-mut"}`} />
     </button>
   );
 }
@@ -134,7 +134,7 @@ export function useLongPress(cb: (e: { clientX: number; clientY: number }) => vo
 /* ——— 关闭按钮 ——— */
 export function CloseBtn({ onClick }: { onClick: () => void }) {
   return (
-    <button onClick={onClick} className="w-8 h-8 rounded-full bg-s3/80 flex items-center justify-center text-mut pressable hover:text-on">
+    <button onClick={onClick} className="w-8 h-8 rounded-lg bg-s3/80 flex items-center justify-center text-mut pressable hover:text-on">
       <IClose size={16} />
     </button>
   );
@@ -147,12 +147,13 @@ export function Img({ src, alt = "", className = "", eager = false, raw = false 
   const [ok, setOk] = useState(false);
   const [err, setErr] = useState(false);
   const url = raw ? src : cover(src);
+  useEffect(() => { setOk(false); setErr(false); }, [url]);
   return (
     <div className={`absolute inset-0 overflow-hidden ${className}`}>
       {!ok && !err && <div className="absolute inset-0 shimmer" />}
       {err && <div className="absolute inset-0 bg-s3" />}
-      <img src={url} alt={alt} loading={eager ? "eager" : "lazy"} onLoad={() => setOk(true)} onError={() => setErr(true)}
-        className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${ok ? "opacity-100" : "opacity-0"}`} draggable={false} />
+      {url && <img src={url} alt={alt} loading={eager ? "eager" : "lazy"} onLoad={() => setOk(true)} onError={() => setErr(true)}
+        className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${ok ? "opacity-100" : "opacity-0"}`} draggable={false} />}
     </div>
   );
 }

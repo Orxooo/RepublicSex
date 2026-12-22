@@ -1,62 +1,125 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Feed from "../components/Feed";
-import { api } from "../api";
+import { api, isMobile } from "../api";
 import type { VideoCard } from "../types";
 import { useStore } from "../store";
-import { ISearch } from "../icons";
+import { IEyeOff, IRefresh, ISearch } from "../icons";
 import { Empty } from "../components/ui";
 
-export default function Home({ active, bottomInset }: { active: boolean; bottomInset: number }) {
-  const { toast } = useStore();
+const modes = { recommend: "推荐", newest: "最新", random: "随机" };
+type Mode = keyof typeof modes;
+
+function shuffle(list: VideoCard[]) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+}
+
+type Props = {
+  active: boolean; bottomInset: number; floating?: boolean;
+  onFloat?: () => void; onDismiss?: () => void;
+};
+
+export default function Home({ active, bottomInset, floating, onFloat, onDismiss }: Props) {
+  const { history, theater, fs, clean } = useStore();
+  const [mode, setMode] = useState<Mode>("recommend");
+  const [unseen, setUnseen] = useState(false);
   const [items, setItems] = useState<VideoCard[]>([]);
-  const [page, setPage] = useState(1);
+  const [generation, setGeneration] = useState(0);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
-  const loadingRef = useRef(false);
+  const cursor = useRef({ next: 1, pages: 0, running: false });
+  const current = cursor.current;
 
-  const load = useCallback(async (p: number) => {
-    if (loadingRef.current || done) return;
-    loadingRef.current = true;
+  // A new selection owns its own cursor. Late pages cannot replace a newer selection.
+  async function load(replace = false, selected = mode, filter = unseen, first = 1) {
+    if (!replace && (current.running || current !== cursor.current || done)) return;
+    if (replace) {
+      cursor.current = { next: first, pages: current.pages, running: false };
+      setMode(selected);
+      setUnseen(filter);
+      setError("");
+      setDone(false);
+      setItems([]);
+      setGeneration(n => n + 1);
+    }
+    const request = cursor.current;
+    request.running = true;
     setLoading(true);
     setError("");
+    const seen = new Set(replace ? [] : items.map(item => item.id));
+    const watched = new Set(history.map(item => item.id));
+    const batch: VideoCard[] = [];
     try {
-      const res = await api.feed(p, 10);
-      const list = res?.items || [];
-      setItems((prev) => {
-        const seen = new Set(prev.map((x) => x.id));
-        return [...prev, ...list.filter((x) => !seen.has(x.id))];
-      });
-      setPage(p);
-      if (!list.length || (res?.pagination && p >= res.pagination.pages)) setDone(true);
+      // At most 80 local history entries can be excluded. Continue over fully watched pages.
+      do {
+        const result = selected === "newest"
+          ? await api.discover("newest", request.next)
+          : await api.feed(request.next, 16);
+        if (request !== cursor.current) return;
+        request.pages = result.pagination?.pages || request.next;
+        if (!result.items.length) request.pages = request.next;
+        if (selected === "random" && request.next === 1 && request.pages > 1) {
+          request.next = 2 + Math.floor(Math.random() * (request.pages - 1));
+          continue;
+        }
+        for (const item of result.items) {
+          if (seen.has(item.id) || (filter && watched.has(item.id))) continue;
+          seen.add(item.id);
+          batch.push(item);
+        }
+        request.next++;
+      } while (!batch.length && request.next <= request.pages);
+      if (selected === "random") shuffle(batch);
+      if (selected === "recommend") batch.sort((a, b) => Number(watched.has(a.id)) - Number(watched.has(b.id)));
+      setItems(prev => [...prev, ...batch]);
+      setDone(request.next > request.pages);
     } catch (e) {
-      const message = (e as Error).message || "加载失败";
-      setError(message);
-      toast(message, "info");
+      if (request === cursor.current) setError((e as Error).message || "加载失败");
     } finally {
-      loadingRef.current = false;
-      setLoading(false);
+      request.running = false;
+      if (request === cursor.current) setLoading(false);
     }
-  }, [done, toast]);
+  }
 
-  useEffect(() => { if (!items.length) load(1); /* eslint-disable-next-line */ }, []);
-
-  const ids = items.map((v) => v.id);
-
+  useEffect(() => { void load(); }, []);
+  const nextBatch = () => {
+    let next = current.next > current.pages ? 1 : current.next;
+    if (mode === "random" && current.pages > 2) {
+      const previous = current.next - 1;
+      do { next = 2 + Math.floor(Math.random() * (current.pages - 1)); } while (next === previous);
+    }
+    void load(true, mode, unseen, next);
+  };
+  const ids = useMemo(() => items.map(v => v.id), [items]);
+  const immersive = isMobile ? fs || clean : theater || floating;
   return (
-    <div className="absolute inset-0 bg-black">
-      {items.length ? (
-        <Feed videoIds={ids} mode="home" active={active} bottomInset={bottomInset}
-          onNearEnd={() => { if (!loading && !done) load(page + 1); }} />
-      ) : !loading && error ? (
-        <div className="absolute inset-0 flex items-center justify-center bg-bg">
-          <Empty icon={<ISearch size={26} />} title="首页加载失败" sub={error} action="重试" onAction={() => void load(1)} />
-        </div>
-      ) : !loading && done ? (
-        <div className="absolute inset-0 flex items-center justify-center bg-bg"><Empty icon={<ISearch size={26} />} title="暂无视频" /></div>
-      ) : (
-        <div className="absolute inset-0 flex items-center justify-center"><div className="w-9 h-9 spinner" /></div>
-      )}
+    <div className={`rs-home ${immersive ? "immersive" : ""}`}>
+      {!immersive && <div className="rs-picker">
+        {(Object.keys(modes) as Mode[]).map(key =>
+          <button key={key} aria-pressed={mode === key} onClick={() => void load(true, key)}>
+            {modes[key]}
+          </button>)}
+        <div className="flex-1" />
+        <button className="rs-filter" aria-pressed={unseen} onClick={() => void load(true, mode, !unseen)}>
+          <IEyeOff size={16} />未看过
+        </button>
+        <button className="rs-refresh" onClick={nextBatch} disabled={loading}>
+          <IRefresh size={16} />换一批
+        </button>
+      </div>}
+      <div className="relative min-h-0 flex-1">
+        {items.length ? (
+          <Feed key={generation} videoIds={ids} queue={items} floating={floating} onDismiss={onDismiss} onFloat={onFloat} mode="home" active={active} bottomInset={bottomInset}
+            onNearEnd={!done && !loading ? () => void load() : undefined} queueError={error} />
+        ) : <div className="absolute inset-0 flex items-center justify-center">
+          {loading ? <div className="w-9 h-9 spinner" /> : error ?
+            <Empty icon={<ISearch size={26} />} title="首页加载失败" sub={error} action="重试" onAction={() => void load()} /> :
+            <Empty icon={<ISearch size={26} />} title="暂无视频" action={unseen ? "查看全部" : "重新加载"} onAction={() => void load(true, mode, false)} />}
+        </div>}
+      </div>
     </div>
   );
 }

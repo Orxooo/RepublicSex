@@ -217,7 +217,7 @@ export default function Player({
       {!playing && !waiting && (
         <button onClick={toggle} aria-label="播放"
           className="absolute inset-0 flex items-center justify-center">
-          <span className="w-16 h-16 rounded-full bg-black/45 backdrop-blur-sm flex items-center justify-center elev-2 pressable">
+          <span className="w-16 h-16 rounded-lg bg-black/45 backdrop-blur-sm flex items-center justify-center elev-2 pressable">
             <IPlayF size={26} className="text-white ml-0.5" />
           </span>
         </button>

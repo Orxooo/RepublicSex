@@ -25,6 +25,7 @@ type Props = {
   onMute: () => void;
   onVolume: (v: number) => void;
   onPip: () => void;
+  onFloat?: () => void;
   onLock: () => void;
   onTheater?: () => void;
   onFullscreen: () => void;
@@ -35,7 +36,7 @@ const clock = (s: number) => fmtTime(Math.max(0, s || 0)).padStart(5, "0");
 
 export default function PlayerControls({
   paused, time, duration, buffered = 0, rate, muted, volume, theater = false, fullscreen = false,
-  visible = true, seekEnabled = true, seekKey, nextDisabled = false, nextTitle = "下一个", onToggle, onSeek, onSeekInteraction, onRate, onMute, onVolume, onPip, onLock, onTheater, onFullscreen, onNext,
+  visible = true, seekEnabled = true, seekKey, nextDisabled = false, nextTitle = "下一个", onToggle, onSeek, onSeekInteraction, onRate, onMute, onVolume, onPip, onFloat, onLock, onTheater, onFullscreen, onNext,
 }: Props) {
   const [speedOpen, setSpeedOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -62,11 +63,11 @@ export default function PlayerControls({
       </div>
 
       <div className="desktop-control-row">
-        <button className="player-control primary-play" aria-label={paused ? "播放" : "暂停"} data-tooltip={paused ? "播放 Space" : "暂停 Space"} onClick={onToggle}>
+        <button className="player-control primary-play" aria-label={paused ? "播放" : "暂停"} title={paused ? "播放 Space" : "暂停 Space"} onClick={onToggle}>
           {paused ? <IPlayF size={19} /> : <IPauseF size={18} />}
         </button>
         {onNext && (
-          <button className="player-control" aria-label={nextTitle} data-tooltip={nextTitle} disabled={nextDisabled} onClick={onNext}>
+          <button className="player-control" aria-label={nextTitle} title={nextTitle} disabled={nextDisabled} onClick={onNext}>
             <INext size={18} strokeWidth={1.7} />
           </button>
         )}
@@ -74,7 +75,7 @@ export default function PlayerControls({
         <div className="player-control-spacer" />
         <div className="player-speed-slot">
           <button className={`player-control player-speed ${rate !== 1 ? "is-on" : ""}`} aria-label="倍速" aria-expanded={speedOpen}
-            data-tooltip="播放速度" onClick={() => setSpeedOpen((v) => !v)}>
+            title="播放速度" onClick={() => setSpeedOpen((v) => !v)}>
             {Number.isInteger(rate) ? rate.toFixed(1) : rate}x
           </button>
           {speedOpen && (
@@ -89,7 +90,7 @@ export default function PlayerControls({
           )}
         </div>
         <div className="player-volume">
-          <button className="player-control" aria-label={muted ? "开启声音" : "静音"} data-tooltip="静音 M" onClick={onMute}>
+          <button className="player-control" aria-label={muted ? "开启声音" : "静音"} title="静音 M" onClick={onMute}>
             {muted || volume === 0 ? <IVolMute size={20} strokeWidth={1.6} /> : <IVol size={20} strokeWidth={1.6} />}
           </button>
           <div className="player-volume-slider">
@@ -98,13 +99,18 @@ export default function PlayerControls({
               onChange={(e) => onVolume(Number(e.target.value))} />
           </div>
         </div>
-        <button className="player-control" aria-label="画中画" data-tooltip="画中画" onClick={onPip}><IPip size={20} strokeWidth={1.6} /></button>
-        <button className="player-control" aria-label="锁定播放控制" aria-pressed={false} data-tooltip="锁定播放控制" onClick={onLock}><ILockF size={18} /></button>
+        {onFloat && <button className="player-control" aria-label="悬浮小窗" title="悬浮小窗" onClick={onFloat}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="10" y="11" width="11" height="9" rx="2"/><path d="M3 3l6 6m0-6v6H3m12-5h4a2 2 0 012 2v1M3 14v4a2 2 0 002 2h1"/>
+          </svg>
+        </button>}
+        <button className="player-control" aria-label="画中画" title="系统画中画" onClick={onPip}><IPip size={20} strokeWidth={1.6} /></button>
+        <button className="player-control" aria-label="锁定播放控制" aria-pressed={false} title="锁定播放控制" onClick={onLock}><ILockF size={18} /></button>
         {!fullscreen && onTheater && (
           <button className={`player-control ${theater ? "is-on" : ""}`} aria-label="影院模式" aria-pressed={theater}
-            data-tooltip="影院模式 T" onClick={onTheater}><ITheater size={20} strokeWidth={1.6} /></button>
+            title="影院模式 T" onClick={onTheater}><ITheater size={20} strokeWidth={1.6} /></button>
         )}
-        <button className="player-control" aria-label={fullscreen ? "退出全屏" : "全屏"} data-tooltip={fullscreen ? "退出全屏 Esc" : "全屏 F"} onClick={onFullscreen}>
+        <button className="player-control" aria-label={fullscreen ? "退出全屏" : "全屏"} title={fullscreen ? "退出全屏 Esc" : "全屏 F"} onClick={onFullscreen}>
           {fullscreen ? <ICompress size={19} strokeWidth={1.6} /> : <IExpand size={19} strokeWidth={1.6} />}
         </button>
       </div>

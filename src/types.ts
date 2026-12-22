@@ -71,7 +71,7 @@ export type RankItem = {
   is_finished: boolean;
   metric_label: string;
   metric_value: number;
-  metrics: { collect: number; comment: number; like: number; play: number };
+  metrics?: { collect: number; comment: number; like: number; play: number };
 };
 
 export type Comment = {
