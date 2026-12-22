@@ -57,6 +57,7 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const recoverCountRef = useRef(0);
+  const decodeFailure = useRef<{ time: number; attempts: number } | null>(null);
   const recoverTimerRef = useRef<number | null>(null);
   const lastSizeRef = useRef({ w: 0, h: 0 });
   const [ready, setReady] = useState(false);
@@ -100,21 +101,42 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
 
     if (autoResume && activity.isActive()) {
       const resumeOnce = () => {
+        window.clearTimeout(fallback);
         v.removeEventListener("seeked", resumeOnce);
         v.removeEventListener("canplay", resumeOnce);
-        if (activity.isActive()) v.play().catch(() => {});
+        if (v.paused) activity.play("seek_resume", true);
       };
       v.addEventListener("seeked", resumeOnce, { once: true });
       v.addEventListener("canplay", resumeOnce, { once: true });
-      // 兜底：若 350ms 内已经就绪则直接播
-      window.setTimeout(() => {
-        if (v.readyState >= 2 && v.paused && activity.isActive()) {
-          v.removeEventListener("seeked", resumeOnce);
-          v.removeEventListener("canplay", resumeOnce);
-          v.play().catch(() => {});
-        }
+      // 定位完成后取消定时器，避免覆盖用户随后发出的暂停指令。
+      const fallback = window.setTimeout(() => {
+        if (v.readyState >= 2) resumeOnce();
       }, 350);
     }
+  };
+
+  // WebKit can signal a decode failure without a subsequent hls.js error.
+  // startLoad alone cannot clear HTMLMediaElement.error.
+  const recoverDecode = (manual = false) => {
+    const video = videoRef.current;
+    const hls = hlsRef.current;
+    if (!video || !hls || video.error?.code !== MediaError.MEDIA_ERR_DECODE || !activity.isActive()) return;
+    const time = video.currentTime;
+    const last = decodeFailure.current;
+    const attempts = !manual && last && Math.abs(time - last.time) < 5 ? last.attempts + 1 : 1;
+    decodeFailure.current = { time, attempts };
+    if (attempts <= 2) {
+      trace("decode.recover", { attempts, manual });
+      onWaiting?.();
+      try {
+        hls.recoverMediaError();
+        if (!time) hls.startLoad(0);
+        activity.play("decode_recovery", !manual);
+        return;
+      } catch { /* Show the retry control below. */ }
+    }
+    hls.stopLoad();
+    onError?.("视频解码失败，请重新加载");
   };
 
   useImperativeHandle(ref, () => ({
@@ -138,6 +160,7 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
       recoverCountRef.current = 0;
       const cur = v.currentTime || 0;
       if (hlsRef.current) {
+        if (v.error?.code === MediaError.MEDIA_ERR_DECODE) return recoverDecode(true);
         try {
           hlsRef.current.startLoad(cur);
           activity.play("reload");
@@ -157,6 +180,7 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
     if (!video || !src) return;
     setReady(false);
     recoverCountRef.current = 0;
+    decodeFailure.current = null;
     lastSizeRef.current = { w: 0, h: 0 };
     if (recoverTimerRef.current) {
       window.clearTimeout(recoverTimerRef.current);
@@ -221,6 +245,7 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
         setReady(true);
       });
       hls.on(Hls.Events.ERROR, (_e, data) => {
+        if (video.error?.code === MediaError.MEDIA_ERR_DECODE) return recoverDecode();
         // 非致命卡顿错误（常见于拖动进度条后缓冲空洞）：主动触发加载与微调跳帧
         if (!data.fatal) {
           if (
@@ -289,6 +314,15 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!active || !video || !hlsRef.current) return;
+    const handleError = () => recoverDecode();
+    video.addEventListener("error", handleError);
+    handleError(); // The error may have arrived while the page was hidden.
+    return () => video.removeEventListener("error", handleError);
+  }, [src, active]);
 
   useEffect(() => { if (videoRef.current) videoRef.current.muted = muted; }, [muted]);
   useEffect(() => { if (videoRef.current) videoRef.current.volume = volume; }, [volume]);

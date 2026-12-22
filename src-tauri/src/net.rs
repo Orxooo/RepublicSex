@@ -1,7 +1,6 @@
 //! 网络层：与上游站点对话。
 //!
-//! 站点把全部 `/api/**` 调用收敛成 `POST /api/edge/request` 的信封，
-//! 我们只实现这一个入口，其余接口都是「填 path」。
+//! 业务请求直接访问当前线路的 `/api/**` 接口。
 //!
 //! # 代理（用户反馈「浏览器能开、HGhub 打不开」的根因就在这里）
 //!
@@ -20,8 +19,6 @@
 //! `net_diag` 命令会输出 DNS/HTTP/环境变量快照。
 
 use crate::network_policy;
-use base64::engine::general_purpose::STANDARD as B64;
-use base64::Engine;
 use once_cell::sync::Lazy;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -504,7 +501,7 @@ fn edge_operation(path: &str) -> &'static str {
     }
 }
 
-/// 仅无请求体、无凭据的逻辑 GET 可以迁移网关；信封本身仍使用 POST。
+/// 仅无请求体、无凭据的 GET 可以跟随业务接口重定向。
 fn edge_redirect_target(
     current: &url::Url,
     status: u16,
@@ -517,7 +514,7 @@ fn edge_redirect_target(
     network_policy::redirect_target(current, location)
 }
 
-/// 业务请求：走边缘信封。
+/// 业务请求：直接访问所选线路的接口。
 pub async fn edge(
     origin: &str,
     method: &str,
@@ -536,6 +533,29 @@ pub(crate) async fn edge_once(
     token: Option<&str>,
 ) -> Result<Value, String> {
     edge_request(origin, method, path, body, token, false).await
+}
+
+fn direct_request(
+    client: &reqwest::Client,
+    target: url::Url,
+    method: &str,
+    body: Option<&Value>,
+    token: Option<&str>,
+    referer: &str,
+) -> Result<reqwest::RequestBuilder, String> {
+    let method = reqwest::Method::from_bytes(method.to_ascii_uppercase().as_bytes())
+        .map_err(|_| "不支持的请求方法".to_string())?;
+    let mut request = client
+        .request(method, target)
+        .header("Accept", "application/json")
+        .header("Referer", referer);
+    if let Some(payload) = body {
+        request = request.json(payload);
+    }
+    if let Some(token) = token.filter(|value| !value.is_empty()) {
+        request = request.bearer_auth(token);
+    }
+    Ok(request)
 }
 
 async fn edge_request(
@@ -557,21 +577,7 @@ async fn edge_request(
     {
         return Err("镜像线路仅供游客浏览；登录/注册请切换到固定线路".into());
     }
-    let (encoded, ctype) = match &body {
-        Some(v) => (
-            B64.encode(serde_json::to_vec(v).map_err(|e| e.to_string())?),
-            "application/json",
-        ),
-        None => (String::new(), ""),
-    };
-    let envelope = json!({
-        "method": method,
-        "path": path,
-        "body": encoded,
-        "content_type": ctype,
-    });
-
-    let url = format!("{cur}/api/edge/request");
+    let url = format!("{cur}{path}");
     let referer = format!("{cur}/");
     let token = token.map(|s| s.to_string());
 
@@ -589,7 +595,7 @@ async fn edge_request(
     let value = with_retry(can_retry, || {
         attempt += 1;
         let attempt = attempt;
-        let envelope = envelope.clone();
+        let body = body.clone();
         let token = token.clone();
         let url = url.clone();
         let referer = referer.clone();
@@ -607,16 +613,7 @@ async fn edge_request(
                 for hop in 0..=5 {
                     let (target, client) = client_for(next.as_str()).await?;
                     target_host = target.host_str().unwrap_or("").to_string();
-                    let mut req = client
-                        .post(target.clone())
-                        .header("Accept", "application/json")
-                        .header("Referer", &referer)
-                        .json(&envelope);
-                    if let Some(t) = token.as_deref() {
-                        if !t.is_empty() {
-                            req = req.header("Authorization", format!("Bearer {t}"));
-                        }
-                    }
+                    let req = direct_request(&client, target.clone(), method, body.as_ref(), token.as_deref(), &referer)?;
                     let resp = req.send().await.map_err(|e| err_text(&e))?;
                     let status = resp.status();
                     status_code = Some(status.as_u16());
@@ -624,7 +621,7 @@ async fn edge_request(
                     let ctype = resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
                     response_kind = if ctype.contains("json") { "json" } else if ctype.contains("html") { "html" } else { "other" };
                     gateway = if resp.headers().contains_key("x-amz-cf-id") { "cloudfront" } else if resp.headers().contains_key("cf-ray") { "cloudflare" } else { "other" };
-                    // 逐跳重建并检查客户端；不自动把信封 POST 改成无信封 GET。
+                    // 逐跳检查地址；仅无凭据的 GET 可以跟随重定向。
                     if status.is_redirection() {
                         if hop == 5 {
                             return Err("重定向次数超过限制".into());
@@ -846,12 +843,12 @@ mod tests {
 
     #[test]
     fn edge_redirects_only_replay_anonymous_reads() {
-        let current = url::Url::parse("https://huangguoai.ai/api/edge/request").unwrap();
+        let current = url::Url::parse("https://huangguoai.ai/api/videos?page=1").unwrap();
         assert_eq!(
             edge_redirect_target(
                 &current,
                 301,
-                "https://huangguoai.com/api/edge/request",
+                "https://huangguoai.com/api/videos?page=1",
                 true
             )
             .unwrap()
@@ -939,6 +936,51 @@ mod tests {
         .await
         .unwrap_err();
         assert!(err.contains("禁止访问"));
+    }
+
+    #[test]
+    fn direct_requests_preserve_method_query_json_and_credentials() {
+        let client = reqwest::Client::new();
+        let referer = "https://example.com/";
+        let get = direct_request(
+            &client,
+            url::Url::parse("https://example.com/api/videos?page=2&size=10").unwrap(),
+            "GET", None, None, referer,
+        ).unwrap().build().unwrap();
+        assert_eq!(get.method(), reqwest::Method::GET);
+        assert_eq!(get.url().path(), "/api/videos");
+        assert_eq!(get.url().query(), Some("page=2&size=10"));
+        assert!(get.body().is_none());
+        assert!(!get.headers().contains_key(reqwest::header::AUTHORIZATION));
+
+        let payload = json!({"text": "fixture"});
+        let post = direct_request(
+            &client,
+            url::Url::parse("https://example.com/api/videos/1/comments").unwrap(),
+            "POST", Some(&payload), Some("fixture-token"), referer,
+        ).unwrap().build().unwrap();
+        assert_eq!(post.method(), reqwest::Method::POST);
+        assert_eq!(post.headers()[reqwest::header::AUTHORIZATION], "Bearer fixture-token");
+        assert_eq!(post.headers()[reqwest::header::CONTENT_TYPE], "application/json");
+        let body = post.body().and_then(reqwest::Body::as_bytes).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(body).unwrap(), payload);
+
+        let delete = direct_request(
+            &client,
+            url::Url::parse("https://example.com/api/videos/1/like").unwrap(),
+            "DELETE", None, Some("fixture-token"), referer,
+        ).unwrap().build().unwrap();
+        assert_eq!(delete.method(), reqwest::Method::DELETE);
+        assert!(delete.body().is_none());
+    }
+
+    #[tokio::test]
+    #[ignore = "联网测试：访问当前上游公开视频列表"]
+    async fn live_public_feed_uses_current_data_endpoint() {
+        let data = edge(DEFAULT_BASE, "GET", "/api/videos?page=1&size=1", None, None)
+            .await
+            .expect("public video feed");
+        assert!(data["items"].as_array().is_some_and(|items| !items.is_empty()));
     }
 
     /// 手动跑：`cargo test --lib -- --ignored net::tests::diag -- --nocapture`

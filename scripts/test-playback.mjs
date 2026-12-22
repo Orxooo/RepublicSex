@@ -14,14 +14,14 @@ import { createServer as createViteServer } from "vite";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { values: args } = parseArgs({ options: {
   "media-dir": { type: "string" }, output: { type: "string" }, "browser-executable": { type: "string" },
-  scenarios: { type: "string", default: "seek,legacy,stall,lifecycle,mms" }, help: { type: "boolean" },
+  scenarios: { type: "string", default: "seek,legacy,stall,decode,lifecycle,mms" }, help: { type: "boolean" },
 } });
 if (args.help) {
-  console.log("pnpm test:playback [--media-dir DIR] [--output NEW_DIR] [--browser-executable PATH] [--scenarios seek,legacy,stall,lifecycle,mms]");
+  console.log("pnpm test:playback [--media-dir DIR] [--output NEW_DIR] [--browser-executable PATH] [--scenarios seek,legacy,stall,decode,lifecycle,mms]");
   process.exit(0);
 }
 const scenarios = args.scenarios.split(",");
-assert(scenarios.length && scenarios.every(s => ["seek", "legacy", "stall", "lifecycle", "mms"].includes(s)), "Unknown scenario");
+assert(scenarios.length && scenarios.every(s => ["seek", "legacy", "stall", "decode", "lifecycle", "mms"].includes(s)), "Unknown scenario");
 const output = resolve(args.output || join(root, "test-results", "playback", new Date().toISOString().replace(/[:.]/g, "-")));
 await mkdir(dirname(output), { recursive: true });
 await mkdir(output); // Refuse to overwrite artifacts from an earlier run.
@@ -29,6 +29,7 @@ const jsonl = (file, entry) => appendFileSync(file, JSON.stringify({ ts: new Dat
 const report = { started: new Date().toISOString(), platform: process.platform, browser: "chromium", transport: "browser fixture; not Tauri/WKWebView", output, cases: [] };
 let temporaryMedia, vite, media, browser;
 let nextRequest = 0;
+let fragmentGate;
 const requests = new Set();
 
 async function serveMedia(dir) {
@@ -48,6 +49,7 @@ async function serveMedia(dir) {
       } else if (url.pathname === "/seg") {
         fragment = basename(new URL(url.searchParams.get("u")).pathname);
         assert(/^seg\d+\.ts$/.test(fragment), "Unexpected fixture segment");
+        if (fragmentGate) await fragmentGate;
         await new Promise(done => setTimeout(done, 120));
         body = await readFile(join(dir, fragment)); kind = "video/mp2t";
       } else { status = 404; body = Buffer.from("not found"); kind = "text/plain"; }
@@ -163,15 +165,58 @@ async function seekChecks(page, legacy) {
 async function stallCheck(page) {
   await loadPlayer(page);
   await page.waitForFunction(() => { const v = document.querySelector("video"); return v.buffered.length && v.buffered.end(0) >= 30; });
-  await page.evaluate(async () => { await window.playerSeekFixture.setLogging(true); window.playerSeekFixture.pauseBuffering(); });
-  await clickProgress(page, .8);
-  const logs = await waitLog(page, "seek.timeout");
-  const timeout = logs.find(e => e.event === "seek.timeout");
-  assert.equal(timeout.data.buffering_enabled, false);
-  assert(timeout.data.ready < 3 && timeout.data.seeking, "Timeout must capture the stalled media state");
-  await page.evaluate(() => window.playerSeekFixture.resumeBuffering());
+  // Seeking calls startLoad(), which resumes buffering. Hold the requested
+  // fragments until the timeout is recorded, then allow real playback to resume.
+  await page.evaluate(() => window.playerSeekFixture.setLogging(true));
+  let release, timeout;
+  fragmentGate = new Promise(done => { release = done; });
+  try {
+    await clickProgress(page, .8);
+    await page.evaluate(() => window.playerSeekFixture.pauseBuffering());
+    const logs = await waitLog(page, "seek.timeout");
+    timeout = logs.find(e => e.event === "seek.timeout");
+    assert.equal(timeout.data.buffering_enabled, false);
+    assert(timeout.data.ready < 3 && timeout.data.seeking, "Timeout must capture the stalled media state");
+  } finally {
+    release();
+    fragmentGate = undefined;
+    await page.evaluate(() => window.playerSeekFixture.resumeBuffering());
+  }
   await waitLog(page, "seek.resumed");
   return { fault_injected: true, timeout_ms: timeout.data.elapsed_ms };
+}
+async function decodeCheck(page) {
+  await page.addInitScript(() => {
+    const create = URL.createObjectURL;
+    URL.createObjectURL = function (object) {
+      if (object instanceof MediaSource) window.testSource = object;
+      return create.call(this, object);
+    };
+  });
+  await loadPlayer(page);
+  await page.evaluate(() => window.playerSeekFixture.setLogging(true));
+  await clickProgress(page, .5);
+  await waitLog(page, "seek.resumed");
+  // No subsequent append should turn this native error into an HLS bufferAppendError.
+  await page.evaluate(() => window.playerSeekFixture.pauseBuffering());
+  await page.waitForTimeout(400);
+  const at = await page.evaluate(() => new Promise(resolve => {
+    const inject = () => {
+      const source = window.testSource;
+      if ([...source.sourceBuffers].some(b => b.updating)) return requestAnimationFrame(inject);
+      resolve(document.querySelector("video").currentTime);
+      source.endOfStream("decode");
+    };
+    inject();
+  }));
+  assert(at > 44, "Fault must occur mid-episode");
+  const logs = await waitLog(page, "media.error");
+  assert(logs.some(e => e.event === "media.error" && e.data.media_error === 3));
+  await page.waitForFunction(t => {
+    const v = document.querySelector("video");
+    return !v.error && !v.paused && v.currentTime > t + 1;
+  }, at, { timeout: 8000 });
+  return { interrupted: at, resumed: await page.locator("video").evaluate(v => v.currentTime) };
 }
 async function managedMediaCheck(page) {
   // Chromium supplies real MSE decoding/buffering; only the MMS constructor and streaming
@@ -312,7 +357,7 @@ try {
     const result = { name, status: "running", started: new Date().toISOString() }; report.cases.push(result);
     let deadline;
     try {
-      const action = name === "seek" || name === "legacy" ? seekChecks(page, name === "legacy") : name === "stall" ? stallCheck(page) : name === "mms" ? managedMediaCheck(page) : lifecycleCheck(page);
+      const action = name === "seek" || name === "legacy" ? seekChecks(page, name === "legacy") : name === "stall" ? stallCheck(page) : name === "decode" ? decodeCheck(page) : name === "mms" ? managedMediaCheck(page) : lifecycleCheck(page);
       result.metrics = await Promise.race([action, new Promise((_, reject) => { deadline = setTimeout(() => reject(new Error("Scenario exceeded 45 seconds")), 45000); })]);
       assert.deepEqual(pageErrors, [], "Browser script errors");
       assert.deepEqual(externalRequests, [], "Unexpected external network requests");
