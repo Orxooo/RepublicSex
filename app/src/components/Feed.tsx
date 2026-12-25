@@ -94,22 +94,20 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     }
   };
 
-  /* 桌面：鼠标闲置 2.8s 自动隐藏播放器 UI（沉浸） */
+  /* 桌面播放栏，暂停时也允许自动淡出。 */
   const [idle, setIdle] = useState(false);
+  const [barHidden, setBarHidden] = useState(false);
   const idleTimer = useRef<number | undefined>(undefined);
   const wake = useCallback(() => {
     setIdle(false);
     window.clearTimeout(idleTimer.current);
-    idleTimer.current = window.setTimeout(() => setIdle(true), 2800);
+    idleTimer.current = window.setTimeout(() => setIdle(true), 2200);
   }, []);
   useEffect(() => {
     if (!isDesktop || !active || floating) return undefined;
     wake();
     return () => window.clearTimeout(idleTimer.current);
-  }, [isDesktop, active, floating, wake]);
-  useEffect(() => {
-    if (paused) { setIdle(false); window.clearTimeout(idleTimer.current); }
-  }, [paused]);
+  }, [isDesktop, active, floating, paused, wake]);
   const [fullscreen, setFullscreen] = useState(false);
   const [heartBurst, setHeartBurst] = useState(0);
   /* —— 移动端手势 & 竖屏横片缩放 —— */
@@ -490,6 +488,12 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     if (!active || controlsLocked || floating) return;
     const fn = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
+      if (isDesktop && !panel && e.key.toLowerCase() === "h" && !e.metaKey && !e.ctrlKey && !e.altKey &&
+          !e.repeat && !t.isContentEditable && (!t.matches("input, textarea") || t.matches('input[type="range"]'))) {
+        setBarHidden(v => !v);
+        wake();
+        return;
+      }
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
       if (panel) { if (e.key === "Escape") setPanel(null); return; }
       switch (e.key) {
@@ -864,8 +868,8 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     <div className={`rs-viewer ${floating ? "mini" : ""} ${isDesktop ? "desktop" : "mobile"} ${mode} ${theater || fs || clean ? "immersive" : ""}`}>
     <div className="rs-projection">
     <div
-      className={`hg-player-ui overflow-hidden bg-black player-root ${controlsLocked ? "is-locked" : ""} ${isDesktop ? "player-surface" : ""} ${theater ? "is-theater" : ""} ${isDesktop && idle && !paused ? "is-idle" : ""}`}
-      onPointerMove={() => { if (isDesktop) wake(); }}>
+      className={`hg-player-ui overflow-hidden bg-black player-root ${controlsLocked ? "is-locked" : ""} ${isDesktop ? "player-surface" : ""} ${theater ? "is-theater" : ""} ${isDesktop && idle ? "is-idle" : ""}`}
+      onPointerMove={isDesktop ? wake : undefined} onPointerDownCapture={isDesktop ? wake : undefined}>
       <div className="absolute inset-0" inert={controlsLocked}>
       {/* 氛围背景（全屏时隐藏，避免透出封面底图） */}
       {!fs && (
@@ -941,7 +945,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                   )}
 
                   {/* 暂停 / 缓冲 / 报错恢复 */}
-                  {paused && !err && (
+                  {paused && !err && (!isDesktop || floating || (!idle && !barHidden)) && (
                     <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
                       <span className="w-[66px] h-[66px] rounded-lg flex items-center justify-center backdrop-blur-md"
                         style={{ background: "rgba(0,0,0,.55)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,.12)" }}>
@@ -1195,7 +1199,9 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
         <PlayerControls
           paused={paused} time={time} duration={duration} buffered={buffered} rate={rate}
           muted={muted} volume={volume} theater={theater} fullscreen={fullscreen}
-          visible={active && (!idle || paused)}
+          visible={active && !idle}
+          hidden={barHidden}
+          onHiddenChange={hidden => { setBarHidden(hidden); wake(); }}
           seekEnabled={active && !controlsLocked}
           seekKey={playKey}
           nextDisabled={!episodes.some((e) => e.ep_num === curEp + 1) && index >= videoIds.length - 1}

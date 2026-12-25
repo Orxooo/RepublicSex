@@ -1,7 +1,7 @@
 import {
   ArrowLeftIcon, ArrowSquareInIcon, ArrowsClockwiseIcon, ArrowsInIcon, ArrowsOutIcon,
   BroomIcon, BrowsersIcon, CaretDownIcon, CaretRightIcon, CaretUpIcon, ChatCircleDotsIcon,
-  CheckIcon, ClockCounterClockwiseIcon, EyeSlashIcon, FileTextIcon, FireIcon, GearSixIcon,
+  CheckIcon, ClockCounterClockwiseIcon, DotsThreeIcon, EyeIcon, EyeSlashIcon, FileTextIcon, FireIcon, GearSixIcon,
   HeartIcon, HouseIcon, InfoIcon, LightningIcon, LinkSimpleIcon, ListNumbersIcon,
   LockKeyIcon, MagnifyingGlassIcon, MinusIcon, MonitorPlayIcon, MoonStarsIcon,
   PaperPlaneTiltIcon, PauseIcon, PictureInPictureIcon, PlayIcon, SignOutIcon,
@@ -36,6 +36,8 @@ export const ICheck = glyph(CheckIcon, "bold");
 export const IClose = glyph(XIcon);
 export const ITrophy = glyph(TrophyIcon);
 export const IFireF = glyph(FireIcon);
+export const IMore = glyph(DotsThreeIcon, "bold");
+export const IEye = glyph(EyeIcon);
 export const IEyeOff = glyph(EyeSlashIcon);
 export const ILockF = glyph(LockKeyIcon);
 export const IBoltF = glyph(LightningIcon);
