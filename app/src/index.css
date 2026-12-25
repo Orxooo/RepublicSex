@@ -169,7 +169,13 @@ input[type="range"].hg-range::-webkit-slider-thumb { -webkit-appearance: none; w
 .win-titlebar button:hover { color:var(--p-on); }
 .win-tool:hover, .win-search:hover, .win-caption-buttons button:hover { background:var(--p-hover); }
 .win-titlebar button[aria-pressed=true] { color:var(--p-primary); background:var(--p-tint); }
+.plat-windows .win-titlebar { padding-right:0; }
 .win-caption-buttons { display:flex; margin-left:10px; }
+.win-caption-buttons button { width:46px; height:36px; border-radius:0; }
+@media (max-width:980px) {
+  .plat-windows .win-search { width:36px; justify-content:center; padding:0; }
+  .plat-windows .win-search :is(span,kbd) { display:none; }
+}
 .win-caption-buttons button:last-child:hover { background:#bd1832; color:#fff; }
 .win-page-in { animation:kf-fade .15s ease; }
 .hg-tabbar { flex:none; display:flex; padding:7px 6px var(--sab); background:var(--p-bg); border-top:1px solid var(--line); }

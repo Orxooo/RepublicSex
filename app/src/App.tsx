@@ -13,7 +13,6 @@ import { PostsPage, PostDetail } from "./pages/Posts";
 import LoginModal from "./components/LoginModal";
 import { ToastHost } from "./components/ui";
 import { DesktopTitleBar } from "./components/DesktopChrome";
-import ResizeHandles from "./components/ResizeHandles";
 import { tracePlayback } from "./playbackDiagnostics";
 import { IGrid, IHome, ISearch, IUser, ITrophy } from "./icons";
 
@@ -116,7 +115,6 @@ function AppBody() {
         ))}
       </main>
       {showTabs && <TabBar />}
-      {platform === "windows" && <ResizeHandles />}
     </div>
   );
 }
