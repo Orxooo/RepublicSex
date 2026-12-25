@@ -1,7 +1,7 @@
 // Launch the packaged WebView2 client. Only the catalog responses are simulated.
 // The Rust media handler fetches the synthetic HLS recording via a local proxy.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
@@ -27,19 +27,28 @@ const app = spawn(resolve("portable/RepublicSex.exe"), [], { env: {
   WEBVIEW2_USER_DATA_FOLDER: join(dir, "test-webview"),
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222",
 } });
-let browser;
+let browser, lastStatus;
 try {
   for (let i = 0; i < 60 && !browser; i++) {
     assert.equal(app.exitCode, null, "App exited during startup");
     await delay(500);
-    const targets = await fetch("http://127.0.0.1:9222/json/list").then(r => r.json()).catch(() => []);
-    if (targets.some(t => t.url.startsWith("http://tauri.localhost/"))) {
+    const targets = await fetch("http://127.0.0.1:9222/json/list")
+      .then(r => r.json()).catch(e => { lastStatus = e.cause?.code || e.message; return []; });
+    if (targets.length) lastStatus = targets.map(t => [t.type, new URL(t.url || "about:blank").origin]);
+    if (targets.some(t => t.type === "page" || t.type === "webview")) {
       browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
     }
   }
-  assert(browser, "WebView2 did not load the packaged frontend");
-  const page = browser.contexts()[0].pages().find(p => p.url().startsWith("http://tauri.localhost/"));
+  if (!browser) {
+    console.log("CDP status", lastStatus);
+    console.log(execFileSync("powershell", ["-NoProfile", "-Command",
+      "Get-Process RepublicSex,msedgewebview2 -ErrorAction SilentlyContinue | Select-Object ProcessName,MainWindowTitle,Responding | Out-String"], { encoding: "utf8" }));
+    throw new Error("WebView2 did not load the packaged frontend");
+  }
+  const page = browser.contexts()[0].pages()[0];
   page.setDefaultTimeout(15000);
+  await page.waitForURL(/^https?:\/\/tauri\.localhost\//);
+  console.log("WebView2 origin", new URL(page.url()).origin);
   const button = name => page.getByRole("button", { name, exact: true });
   await page.locator(".plat-windows .win-titlebar").waitFor();
   console.log("WebView2", browser.version(), await page.evaluate(() => [innerWidth, innerHeight]));

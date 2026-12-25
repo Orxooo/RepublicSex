@@ -47,6 +47,16 @@ jobs:
           Copy-Item -Path "../LICENSE", "src/licenses/phosphor-icons.txt" -Destination portable/
           Compress-Archive -Path "portable/*" -DestinationPath "artifacts/RepublicSex_${version}_x64_portable.zip"
 
+      - name: Install the NSIS package and WebView2 prerequisite
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          $setup = Get-Item "artifacts/*-setup.exe"
+          $install = Start-Process -FilePath $setup.FullName -ArgumentList "/S", "/D=$env:RUNNER_TEMP\RepublicSex" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { exit $install.ExitCode }
+          Get-Item "$env:RUNNER_TEMP/RepublicSex/RepublicSex.exe"
+          Get-ChildItem "${env:ProgramFiles(x86)}/Microsoft/EdgeWebView/Application/*/msedgewebview2.exe" | Select-Object FullName
+
       - name: Test the packaged app in WebView2
         timeout-minutes: 4
         shell: pwsh
