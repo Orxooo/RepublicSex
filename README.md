@@ -5,13 +5,14 @@
 <h1 align="center">RepublicSex</h1>
 
 <p align="center">
-  面向MacOS的第三方HG播放器。
+  适用于 macOS 和 Windows x64 的第三方 HG 播放器。
 </p>
 
 <p align="center">
   <a href="docs/README.en.md">English</a> ·
   <a href="https://github.com/Orxooo/RepublicSex/releases/latest">下载 Mac 版</a> ·
-  <a href="#在-mac-上运行">从源码运行</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/actions/workflows/build-windows.yml">Windows 构建</a> ·
+  <a href="docs/development.md">从源码运行</a> ·
   <a href="app/">源码</a> ·
   <a href="docs/README.md">文档</a> ·
   <a href="https://github.com/Orxooo/RepublicSex/issues/new/choose">反馈问题</a>
@@ -19,13 +20,15 @@
 
 ![深色主播放器，右侧为播放列表，底部为悬浮控制条](docs/assets/player.jpg)
 
-**RepublicSex 0.0.1** 是面向MacOS的第三方HG播放器。使用 Tauri 2、React、TypeScript 和 Rust 开发，已在 Apple Silicon Mac 上验证构建、启动和播放。
+**RepublicSex 0.0.1** 使用 Tauri 2、React、TypeScript 和 Rust 开发。Mac 和 Windows 共用播放器、片库和三段式悬浮播放栏。
 
 第三方内容服务包含成人内容，仅供成年人使用。仓库不托管影片。文档截图使用本地演示素材，片名、评分和观看记录均为示例。
 
 ## 边看边选
 
-在首页播放时，点击控制条上的 **悬浮小窗**，就能打开分类页并继续观看。拖动小窗底栏可以移动它，点击还原图标会回到原来的剧集和播放位置。想把视频放到其他应用上方，可以使用旁边的系统画中画按钮。
+拖动时间数字或播放栏空白处可以移动整组控件，双击复位。鼠标静止 2.2 秒后，播放栏会自动淡出。按 <kbd>H</kbd> 可以手动隐藏或恢复。
+
+在首页播放时，打开 **更多播放选项 → 悬浮小窗**，就能打开分类页并继续观看。拖动小窗底栏可以移动它，点击还原图标会回到原来的剧集和播放位置。想把视频放到其他应用上方，可以在同一菜单选择「画中画」（需要系统支持）。
 
 ![浅色分类页，右下角的小窗继续播放当前剧集](docs/assets/floating.jpg)
 
@@ -46,6 +49,10 @@
 | <kbd>E</kbd> | 打开选集 | <kbd>C</kbd> | 打开评论 |
 | <kbd>T</kbd> | 切换影院模式 | <kbd>F</kbd> | 切换全屏 |
 | <kbd>/</kbd> | 搜索 | <kbd>Esc</kbd> | 关闭面板或返回 |
+
+## 在 Windows 上运行
+
+登录 GitHub，在 [Windows 构建记录](https://github.com/Orxooo/RepublicSex/actions/workflows/build-windows.yml) 中打开最近一次成功的构建，下载并解压 **RepublicSex-Windows-x64**。运行 `setup.exe` 结尾的安装程序，或者解压 `portable.zip` 后打开 `RepublicSex.exe`。便携版需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，观看记录仍保存在当前 Windows 用户目录。构建包未签名。
 
 ## 在 Mac 上运行
 

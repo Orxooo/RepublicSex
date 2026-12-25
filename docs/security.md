@@ -4,7 +4,7 @@
 
 ## 本机保存了什么
 
-为兼容旧版，应用仍使用标识符 `com.hghub.huangguo`。macOS 应用数据目录为 `~/Library/Application Support/com.hghub.huangguo/`。
+为兼容旧版，应用仍使用标识符 `com.hghub.huangguo`。Windows 应用数据目录为 `%APPDATA%\com.hghub.huangguo\`，macOS 应用数据目录为 `~/Library/Application Support/com.hghub.huangguo/`。
 
 | 位置 | 数据与用途 |
 | --- | --- |

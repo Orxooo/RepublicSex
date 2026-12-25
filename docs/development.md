@@ -1,6 +1,20 @@
 # 开发与测试
 
-应用代码、依赖和构建配置集中在 [app/](../app/)。第一段命令从仓库根目录开始，后续命令在 `app/` 内执行。当前以 Apple Silicon Mac 为主要验证环境。移动端的浏览器布局检查只覆盖网页界面，原生安装、系统播放器和手势还需要相应平台验证。
+应用代码、依赖和构建配置集中在 [app/](../app/)。第一段命令从仓库根目录开始，后续命令在 `app/` 内执行。移动端的浏览器布局检查只覆盖网页界面，原生安装、系统播放器和手势还需要相应平台验证。
+
+## 在 Windows x64 运行
+
+按 [Tauri 的 Windows 环境说明](https://v2.tauri.app/start/prerequisites/#windows) 准备 Microsoft C++ Build Tools（使用 C++ 的桌面开发）、WebView2 Runtime 和 Rust stable MSVC。安装 Node.js 22.12 或更新版本及 pnpm 10 后，在仓库根目录执行以下命令。
+
+```powershell
+cd app
+pnpm install --frozen-lockfile
+pnpm tauri build --bundles nsis
+```
+
+安装程序位于 `src-tauri/target/release/bundle/nsis/`。开发时可以运行 `pnpm app:dev`。
+
+[Windows 构建工作流](../.github/workflows/build-windows.yml) 支持手动选择分支。它会启动便携版，在 WebView2 中测试窗口和播放器。[测试脚本](../app/scripts/test-windows.mjs) 模拟片单、详情和播放地址，使用本机代理提供 30 秒 HLS 测试视频。播放清单改写、分片读取和解码由应用执行。测试通过后上传安装包、便携版和播放截图。该测试不需要账号，也不验证第三方线路的可用性。
 
 ## 在 macOS 运行
 

@@ -2,11 +2,12 @@
 
 <h1 align="center">RepublicSex</h1>
 
-<p align="center">A third-party HG player for macOS.</p>
+<p align="center">A third-party HG player for macOS and Windows x64.</p>
 
 <p align="center">
   <a href="../README.md">简体中文</a> ·
   <a href="https://github.com/Orxooo/RepublicSex/releases/latest">Download for Mac</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/actions/workflows/build-windows.yml">Windows builds</a> ·
   <a href="#build-on-macos">Build on macOS</a> ·
   <a href="README.md">Documentation in Chinese</a> ·
   <a href="https://github.com/Orxooo/RepublicSex/issues/new/choose">Report an issue</a>
@@ -14,13 +15,15 @@
 
 ![The dark player with a queue and floating controls](assets/player.jpg)
 
-**RepublicSex 0.0.1** is a third-party HG player for macOS built with Tauri 2, React, TypeScript and Rust. The app has a Chinese interface. Local builds, launch and playback have been verified on Apple Silicon Macs.
+**RepublicSex 0.0.1** is a third-party HG player for macOS and Windows x64 built with Tauri 2, React, TypeScript and Rust. The app has a Chinese interface. Local builds, launch and playback have been verified on Apple Silicon Macs.
 
 The third-party service contains adult material. This project is intended for adults and does not host videos. Both screenshots use local demo media, fictional titles and sample viewing data.
 
 ## Keep watching while you browse
 
-Choose the mini player in the home playback controls to browse categories without interrupting your episode. Drag the bottom bar to move the player. Restore it to return to the same episode and position. The adjacent system Picture in Picture control lets you watch over other apps where supported.
+Drag the time display or the background to move all three control panels together. Double-click to reset their position. Press **H** to hide or restore the controls.
+
+Choose the mini player under **More playback options** to browse categories without interrupting your episode. Drag the bottom bar to move the player. Restore it to return to the same episode and position. The Picture in Picture option in the same menu lets you watch over other apps where supported.
 
 ![Light mode with the mini player over the catalog](assets/floating.jpg)
 
@@ -35,6 +38,10 @@ Choose the mini player in the home playback controls to browse categories withou
 | E | Episodes | C | Comments |
 | T | Theater mode | F | Full screen |
 | / | Search | Esc | Close panel or go back |
+
+## Run on Windows x64
+
+Sign in to GitHub, open a successful [Windows build](https://github.com/Orxooo/RepublicSex/actions/workflows/build-windows.yml) and extract the **RepublicSex-Windows-x64** artifact. Run the installer ending in `setup.exe` or unpack the portable ZIP and open `RepublicSex.exe`. The portable build requires the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Both builds are unsigned and store data in your Windows user profile.
 
 ## Build on macOS
 
