@@ -237,6 +237,9 @@ export default function Settings({ onBack }: { onBack: () => void; wide: boolean
             ))}
           </div>
           <p className="text-xs text-mut leading-relaxed select-text break-words mt-3">
+            Required Notice: Copyright (c) 2026 Orxooo (https://github.com/Orxooo/RepublicSex) — Original contributions to RepublicSex
+          </p>
+          <p className="text-xs text-mut leading-relaxed select-text break-words mt-2">
             Required Notice: Copyright (c) 2026 HGhub contributors (https://github.com/Minireel/HGhub)
           </p>
           <details className="mt-3 text-xs text-mut">

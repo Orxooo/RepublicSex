@@ -10,9 +10,10 @@ RepublicSex 从 HGhub 的 Apple 平台增强版继续开发，使用独立的版
 
 ## 分发与署名
 
-源码采用 [PolyForm Noncommercial 1.0.0](../LICENSE)。个人学习、研究和非商业修改受许可证允许。分发原版或修改版时，须向接收者提供许可证全文或[条款网址](https://polyformproject.org/licenses/noncommercial/1.0.0)，并保留以下原始声明。
+源码采用 [PolyForm Noncommercial 1.0.0](../LICENSE)。个人学习、研究和非商业修改受许可证允许。分发原版或修改版时，须向接收者提供许可证全文或[条款网址](https://polyformproject.org/licenses/noncommercial/1.0.0)，并保留以下两条署名声明。
 
 ```text
+Required Notice: Copyright (c) 2026 Orxooo (https://github.com/Orxooo/RepublicSex) — Original contributions to RepublicSex
 Required Notice: Copyright (c) 2026 HGhub contributors (https://github.com/Minireel/HGhub)
 ```
 

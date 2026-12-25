@@ -72,4 +72,6 @@ RepublicSex continues the [Apple adaptation](https://github.com/LNPANDY/HGhub-Ma
 
 [PolyForm Noncommercial 1.0.0](../LICENSE) permits noncommercial use. When distributing copies, include the terms or their URL and retain the [required notice](upstreams.md).
 
+> Required Notice: Copyright (c) 2026 Orxooo (https://github.com/Orxooo/RepublicSex) — Original contributions to RepublicSex
+
 > Required Notice: Copyright (c) 2026 HGhub contributors (https://github.com/Minireel/HGhub)

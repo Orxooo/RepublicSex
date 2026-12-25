@@ -89,4 +89,6 @@ RepublicSex 基于 [Minireel/HGhub](https://github.com/Minireel/HGhub) 的 [Appl
 
 源码采用 [PolyForm Noncommercial 1.0.0](LICENSE)，仅限非商业用途。分发时请附带许可条款或其网址，并保留[原始署名](docs/upstreams.md)。
 
+> Required Notice: Copyright (c) 2026 Orxooo (https://github.com/Orxooo/RepublicSex) — Original contributions to RepublicSex
+
 > Required Notice: Copyright (c) 2026 HGhub contributors (https://github.com/Minireel/HGhub)
