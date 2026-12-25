@@ -14,7 +14,7 @@ pnpm tauri build --bundles nsis
 
 安装程序位于 `src-tauri/target/release/bundle/nsis/`。开发时可以运行 `pnpm app:dev`。
 
-[Windows 构建工作流](../.github/workflows/build-windows.yml) 支持手动选择分支。它会启动便携版，在 WebView2 中测试窗口和播放器。[测试脚本](../app/scripts/test-windows.mjs) 模拟片单、详情和播放地址，使用本机代理提供 30 秒 HLS 测试视频。播放清单改写、分片读取和解码由应用执行。测试通过后上传安装包、便携版和播放截图。该测试不需要账号，也不验证第三方线路的可用性。
+[Windows 构建工作流](../.github/workflows/build-windows.yml) 支持手动选择分支。它会检查安装程序和便携版窗口，再用独立的测试版本在 WebView2 中验证播放和窗口操作。[测试脚本](../app/scripts/test-windows.mjs) 模拟片单、详情和播放地址，使用本机代理提供 30 秒 HLS 测试视频。播放清单改写、分片读取和解码由应用执行。测试通过后上传安装包和便携版。该测试不需要账号，也不验证第三方线路的可用性。
 
 ## 在 macOS 运行
 

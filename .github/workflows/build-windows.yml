@@ -57,7 +57,31 @@ jobs:
           Get-Item "$env:RUNNER_TEMP/RepublicSex/RepublicSex.exe"
           Get-ChildItem "${env:ProgramFiles(x86)}/Microsoft/EdgeWebView/Application/*/msedgewebview2.exe" | Select-Object FullName
 
-      - name: Test the packaged app in WebView2
+          $env:HGHUB_PROXY = "http://127.0.0.1:1"
+          $player = Start-Process "portable/RepublicSex.exe" -PassThru
+          try {
+            for ($i = 0; $i -lt 30 -and $player.MainWindowHandle -eq [IntPtr]::Zero; $i++) {
+              Start-Sleep -Milliseconds 500
+              $player.Refresh()
+            }
+            if ($player.MainWindowHandle -eq [IntPtr]::Zero -or !$player.Responding) { throw "Portable window failed to start" }
+            Write-Host "Portable window ready:" $player.MainWindowTitle
+          } finally {
+            if (!$player.HasExited) { $player.Kill(); $player.WaitForExit() }
+          }
+
+      - name: Embed the playback fixture in a separate test build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path test-results -Force | Out-Null
+          Copy-Item dist test-results/windows-test -Recurse
+          Copy-Item tests/windows.js test-results/windows-test/
+          $html = Get-Content test-results/windows-test/index.html -Raw
+          $html.Replace('<head>', '<head><script src="/windows.js"></script>') | Set-Content test-results/windows-test/index.html
+          $env:TAURI_CONFIG = '{"build":{"frontendDist":"../test-results/windows-test"}}'
+          cargo build --locked --release --manifest-path src-tauri/Cargo.toml
+
+      - name: Test playback and window controls in WebView2
         timeout-minutes: 4
         shell: pwsh
         run: |
