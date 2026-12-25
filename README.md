@@ -10,9 +10,10 @@
 
 <p align="center">
   <a href="docs/README.en.md">English</a> ·
-  <a href="https://github.com/Orxooo/RepublicSex/releases/latest">下载 Mac 版</a> ·
-  <a href="https://github.com/Orxooo/RepublicSex/actions/workflows/build-windows.yml">Windows 构建</a> ·
-  <a href="docs/development.md">从源码运行</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_universal.dmg">Mac 通用版</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_x64-setup.exe">Windows 安装版</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_x64_portable.zip">Windows 便携版</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/releases/latest">更新说明</a> ·
   <a href="app/">源码</a> ·
   <a href="docs/README.md">文档</a> ·
   <a href="https://github.com/Orxooo/RepublicSex/issues/new/choose">反馈问题</a>
@@ -20,7 +21,7 @@
 
 ![深色主播放器，右侧为播放列表，底部为悬浮控制条](docs/assets/player.jpg)
 
-**RepublicSex 0.0.1** 使用 Tauri 2、React、TypeScript 和 Rust 开发。Mac 和 Windows 共用播放器、片库和三段式悬浮播放栏。
+**RepublicSex 0.0.2** 使用 Tauri 2、React、TypeScript 和 Rust 开发。Mac 和 Windows 共用播放器、片库和三段式悬浮播放栏。
 
 第三方内容服务包含成人内容，仅供成年人使用。仓库不托管影片。文档截图使用本地演示素材，片名、评分和观看记录均为示例。
 
@@ -50,11 +51,17 @@
 | <kbd>T</kbd> | 切换影院模式 | <kbd>F</kbd> | 切换全屏 |
 | <kbd>/</kbd> | 搜索 | <kbd>Esc</kbd> | 关闭面板或返回 |
 
-## 在 Windows 上运行
+## 下载与安装
 
-登录 GitHub，在 [Windows 构建记录](https://github.com/Orxooo/RepublicSex/actions/workflows/build-windows.yml) 中打开最近一次成功的构建，下载并解压 **RepublicSex-Windows-x64**。运行 `setup.exe` 结尾的安装程序，或者解压 `portable.zip` 后打开 `RepublicSex.exe`。便携版需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，观看记录仍保存在当前 Windows 用户目录。构建包未签名。
+| 系统 | 下载 | 使用方法 |
+| --- | --- | --- |
+| macOS · Apple Silicon 或 Intel | [通用版 DMG](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_universal.dmg) | 打开磁盘映像，将 RepublicSex 拖入「应用程序」 |
+| Windows x64 | [安装版 EXE](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_x64-setup.exe) | 运行安装程序，按提示完成安装 |
+| Windows x64 | [便携版 ZIP](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_x64_portable.zip) | 解压后打开 `RepublicSex.exe`，需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) |
 
-## 在 Mac 上运行
+Mac 版使用临时签名，尚未经过 Apple 公证。Windows 版未签名。两种 Windows 版本都在当前用户目录保存观看记录。[下载 SHA-256 校验文件](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/SHA256SUMS.txt)
+
+## 在 Mac 上从源码运行
 
 准备好 Xcode 命令行工具、Rust stable、Node.js 22.12 或更新版本和 pnpm 10。
 
@@ -65,9 +72,9 @@ pnpm install --frozen-lockfile
 pnpm app:dev
 ```
 
-构建本地应用请执行 `pnpm app:build --bundles app`。默认输出到 `src-tauri/target/release/bundle/macos/RepublicSex.app`。本机构建使用临时签名，尚未经过 Apple 公证。
+构建本地应用请执行 `pnpm app:build --bundles app`。默认输出到 `src-tauri/target/release/bundle/macos/RepublicSex.app`。
 
-其他平台的构建入口、工具要求和验证范围见[开发与测试](docs/development.md)。在浏览器里运行 `pnpm dev` 可以检查前端测试页，实际播放需要 Tauri 的原生接口。
+Windows 和移动端的构建入口、工具要求和验证范围见[开发与测试](docs/development.md)。在浏览器里运行 `pnpm dev` 可以检查前端测试页，实际播放需要 Tauri 的原生接口。
 
 ## 数据与反馈
 

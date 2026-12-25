@@ -1,6 +1,6 @@
 [package]
 name = "republicsex"
-version = "0.0.1"
+version = "0.0.2"
 description = "RepublicSex desktop short drama player"
 repository = "https://github.com/Orxooo/RepublicSex"
 authors = ["HGhub"]

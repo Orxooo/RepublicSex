@@ -118,7 +118,7 @@ export default function Settings({ onBack }: { onBack: () => void; wide: boolean
                   <span className="lib-setting-symbol"><IInfo size={16} /></span>
                   <div className="flex-1 min-w-0">
                     <div className="text-[14px] text-on">关于 RepublicSex</div>
-                    <div className="text-xs text-mut">许可证与项目地址</div>
+                    <div className="text-xs text-mut">版本下载、项目地址与许可</div>
                   </div>
                   <IChevR size={15} className="text-mut" />
                 </button>
@@ -216,9 +216,10 @@ export default function Settings({ onBack }: { onBack: () => void; wide: boolean
               <p className="text-sm text-mut">版本 {APP_VERSION}</p>
             </div>
           </div>
-          <p className="mt-5 text-sm text-on leading-relaxed">基于 HGhub 开发的第三方播放器，仅限非商业用途。</p>
+          <p className="mt-5 text-sm text-on leading-relaxed">适用于 macOS 和 Windows x64 的第三方 HG 播放器，支持悬浮小窗、三段式播放栏和本地续播。基于 HGhub 开发，仅限非商业用途。</p>
           <div className="mt-3 divide-y divide-s4">
             {[
+              ["版本下载与更新说明", "https://github.com/Orxooo/RepublicSex/releases/latest"],
               ["项目地址", "https://github.com/Orxooo/RepublicSex"],
               ["内容来源", "https://huangguoai.com"],
               ["PolyForm Noncommercial 1.0.0", "https://polyformproject.org/licenses/noncommercial/1.0.0"],

@@ -1,12 +1,12 @@
 {
   "name": "republicsex",
-  "description": "A macOS short drama player with a floating window, HLS playback and local watch history",
+  "description": "A short drama player for macOS and Windows with a floating window, HLS playback and local watch history",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Orxooo/RepublicSex.git"
   },
   "private": true,
-  "version": "0.0.1",
+  "version": "0.0.2",
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
