@@ -159,6 +159,8 @@ fn build_client(host: &str, addrs: &[SocketAddr]) -> Result<reqwest::Client, Str
         .connect_timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
         .referer(false)
+        // A typical 2–3 MiB video fragment fits within one HTTP/2 stream window.
+        .http2_initial_stream_window_size(4 * 1024 * 1024)
         .gzip(true)
         .brotli(true)
         .pool_idle_timeout(Duration::from_secs(60));
@@ -710,6 +712,8 @@ async fn edge_request(
 
 const MEDIA_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
 const MEDIA_TOTAL_TIMEOUT: Duration = Duration::from_secs(20);
+const FIRST_PLAYLIST_IDLE: Duration = Duration::from_secs(3);
+const PLAYLIST_FIRST_BYTE: Duration = Duration::from_millis(750);
 
 fn body_idle_timeout(attempt: usize, url: &str, mime: Option<&str>) -> Duration {
     // A stalled first playlist blocks every segment. Keep the normal allowance
@@ -717,21 +721,32 @@ fn body_idle_timeout(attempt: usize, url: &str, mime: Option<&str>) -> Duration 
     let manifest = url.split(['?', '#']).next().is_some_and(|path| path.ends_with(".m3u8"))
         || mime.is_some_and(|m| m.to_ascii_lowercase().contains("mpegurl"));
     if attempt == 1 && manifest {
-        Duration::from_secs(3)
+        FIRST_PLAYLIST_IDLE
     } else {
         MEDIA_IDLE_TIMEOUT
     }
 }
 
 async fn read_media_body(mut resp: reqwest::Response, idle: Duration) -> Result<Vec<u8>, String> {
-    let capacity = resp.content_length().unwrap_or(0).min(1024 * 1024) as usize;
-    let mut bytes = Vec::with_capacity(capacity);
-    while let Some(chunk) = tokio::time::timeout(idle, resp.chunk())
+    let length = resp.content_length().unwrap_or(0);
+    // Reserve a complete ordinary segment without trusting unbounded response sizes.
+    let mut bytes = Vec::with_capacity(length.min(4 * 1024 * 1024) as usize);
+    // Small playlists sometimes send headers and then no data for several seconds.
+    // Only shorten the wait for the first byte on the first attempt.
+    let mut wait = if idle == FIRST_PLAYLIST_IDLE && length <= 65536 {
+        PLAYLIST_FIRST_BYTE
+    } else {
+        idle
+    };
+    while let Some(chunk) = tokio::time::timeout(wait, resp.chunk())
         .await
         .map_err(|_| "媒体传输超时".to_string())?
         .map_err(|e| err_text(&e.without_url()))?
     {
         bytes.extend_from_slice(&chunk);
+        if !bytes.is_empty() {
+            wait = idle;
+        }
     }
     Ok(bytes)
 }

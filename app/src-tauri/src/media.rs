@@ -45,6 +45,8 @@ struct Cache<T, Entries = HashMap<String, T>> {
 struct Segments {
     small: HashMap<String, Segment>,
     large: HashMap<String, Segment>,
+    // Keep at most one prefetched segment above the ordinary cache limit.
+    oversized: Option<(String, Segment)>,
 }
 
 static IMG_CACHE: Lazy<Mutex<Cache<Bytes>>> = Lazy::new(Default::default);
@@ -56,13 +58,13 @@ static SEG_CACHE: Lazy<Mutex<Cache<Segment, Segments>>> = Lazy::new(Default::def
 async fn cached<T: Clone, Entries>(
     cache: &Mutex<Cache<T, Entries>>,
     key: &str,
-    lookup: impl FnOnce(&Entries) -> Option<T>,
+    lookup: impl FnOnce(&mut Entries) -> Option<T>,
     fetch: impl Future<Output = Result<T, String>>,
     store: impl FnOnce(&mut Entries, T),
 ) -> Result<T, String> {
     let load = {
         let mut cache = cache.lock().unwrap();
-        if let Some(hit) = lookup(&cache.entries) {
+        if let Some(hit) = lookup(&mut cache.entries) {
             return Ok(hit);
         }
         if let Some(active) = cache.pending.get(key).and_then(Weak::upgrade) {
@@ -142,6 +144,7 @@ const PL_CACHE_MAX: usize = 60;
 const KEY_CACHE_MAX: usize = 120;
 const SEG_CACHE_MAX: usize = 36;
 const SEG_CACHE_MAX_BYTES: usize = 4 * 1024 * 1024;
+const PREFETCH_MAX_BYTES: usize = 8 * 1024 * 1024;
 
 fn cache_put<V>(m: &mut HashMap<String, V>, key: String, val: V, max: usize) {
     if m.len() >= max {
@@ -376,12 +379,23 @@ fn absolutize_uri_in_attr(base: &str, line: &str) -> String {
 }
 
 /// 加载分片或 AES Key（带内存缓存，避免拖动进度条时重复拉取同一 Key 或分片导致卡顿）。
-pub async fn load_segment(url: &str, context: Option<&str>) -> Result<(Option<String>, Bytes), String> {
+async fn load_segment(url: &str, context: Option<&str>, warm: bool) -> Result<Segment, String> {
     let key = format!("{}|{url}", context.unwrap_or(""));
-    let (kind, bytes) = cached(
+    cached(
         &SEG_CACHE,
         &key,
-        |entries| entries.small.get(&key).or_else(|| entries.large.get(&key)).cloned(),
+        |entries| {
+            if let Some((saved, segment)) = &entries.oversized {
+                if saved == &key {
+                    return if warm {
+                        Some(segment.clone())
+                    } else {
+                        entries.oversized.take().map(|(_, part)| part)
+                    };
+                }
+            }
+            entries.small.get(&key).or_else(|| entries.large.get(&key)).cloned()
+        },
         fetch_segment(url, context),
         |entries, segment| {
             let length = segment.1.len();
@@ -389,10 +403,11 @@ pub async fn load_segment(url: &str, context: Option<&str>) -> Result<(Option<St
                 cache_put(&mut entries.small, key.clone(), segment, KEY_CACHE_MAX);
             } else if length <= SEG_CACHE_MAX_BYTES {
                 cache_put(&mut entries.large, key.clone(), segment, SEG_CACHE_MAX);
+            } else if warm && length <= PREFETCH_MAX_BYTES {
+                entries.oversized = Some((key.clone(), segment));
             }
         },
-    ).await?;
-    Ok((Some(kind), bytes))
+    ).await
 }
 
 async fn fetch_segment(url: &str, context: Option<&str>) -> Result<Segment, String> {
@@ -486,6 +501,7 @@ pub async fn handle(path: &str, query: &str, origin: &str) -> Response<Vec<u8>> 
         return respond(400, "text/plain", b"missing u".to_vec(), "no-store");
     }
 
+    let warm = path == "/seg" && query.split('&').any(|pair| pair == "warm=1");
     let started = std::time::Instant::now();
     let route = match path {
         "/img" => "image",
@@ -495,7 +511,7 @@ pub async fn handle(path: &str, query: &str, origin: &str) -> Response<Vec<u8>> 
     };
     crate::playback_log::record(
         "proxy.begin",
-        || serde_json::json!({"route": route, "resource": crate::playback_log::resource_id(&target)}),
+        || serde_json::json!({"route": route, "warm": warm, "resource": crate::playback_log::resource_id(&target)}),
     );
     let response = match path {
         "/img" => match load_image(&target).await {
@@ -513,9 +529,10 @@ pub async fn handle(path: &str, query: &str, origin: &str) -> Response<Vec<u8>> 
             ),
             Err(e) => respond(502, "text/plain", e.into_bytes(), "no-store"),
         },
-        "/seg" => match load_segment(&target, context).await {
+        "/seg" => match load_segment(&target, context, warm).await {
+            Ok(_) if warm => respond(200, "application/octet-stream", Vec::new(), "no-store"),
             Ok((ctype, bytes)) => {
-                segment_response(&target, ctype.as_deref(), bytes, origin, context)
+                segment_response(&target, Some(&ctype), bytes, origin, context)
             }
             Err(e) => respond(502, "text/plain", e.into_bytes(), "no-store"),
         },
@@ -523,7 +540,7 @@ pub async fn handle(path: &str, query: &str, origin: &str) -> Response<Vec<u8>> 
     };
     crate::playback_log::record(
         "proxy.end",
-        || serde_json::json!({"route": route, "resource": crate::playback_log::resource_id(&target), "status": response.status().as_u16(), "bytes": response.body().len(), "elapsed_ms": started.elapsed().as_millis() as u64}),
+        || serde_json::json!({"route": route, "warm": warm, "resource": crate::playback_log::resource_id(&target), "status": response.status().as_u16(), "bytes": response.body().len(), "elapsed_ms": started.elapsed().as_millis() as u64}),
     );
     response
 }

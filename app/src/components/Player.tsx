@@ -96,7 +96,7 @@ export default function Player({
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         if (activity.isActive()) hls.startLoad();
-        if (autoPlay && platform !== "ios") activity.play("manifest_autoplay", true);
+        if (autoPlay && !activity.waitForCanPlay) activity.play("manifest_autoplay", true);
       });
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         recoverCountRef.current = 0;

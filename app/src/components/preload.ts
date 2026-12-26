@@ -27,8 +27,9 @@ async function warmSegment(src: string, at: number, signal: AbortSignal) {
     else if (line.startsWith("#EXT-X-MAP:")) init = /URI="([^"]+)"/.exec(line)?.[1] ?? "";
     else if (line.startsWith("#EXTINF:")) end += parseFloat(line.slice(8));
     else if (localPart(line) && end > at) {
-      await Promise.all([key, init, line].filter(localPart).map(async part =>
-        (await load(part, signal)).arrayBuffer()));
+      // Let the proxy keep the bytes. Only the player needs the segment payload.
+      await Promise.all([key, init, line].filter(localPart).map(part =>
+        load(part + "&warm=1", signal)));
       return;
     }
   }

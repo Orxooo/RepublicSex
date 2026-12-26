@@ -25,7 +25,7 @@ macOS 可在 `~/Library/Application Support/com.hghub.huangguo/` 找到当前的
 
 ### 启动和切换影片
 
-从 `process.start` 开始计时。`home.cache_hit` 表示启动时复用了本地片单，后续的首页请求用于更新片单。`playback.address` 记录前台获取播放地址的耗时，`preload.address` 记录预加载请求。支持视频帧回调的设备通过 `web.media.first_frame` 记录首帧提交显示的时间。使用该事件的 `data.at` 可排除日志批量写入的延迟。续播时还应核对 `frame_time`、`web.seek.resumed` 和后续心跳。
+从 `process.start` 开始计时。`home.cache_hit` 表示启动时复用了本地片单，后续的首页请求用于更新片单。`playback.address` 记录前台获取播放地址的耗时，`preload.address` 记录预加载请求。支持视频帧回调的设备通过 `web.media.first_frame` 记录首帧提交显示的时间。使用该事件的 `data.at` 可排除日志批量写入的延迟。已知片长的点播视频可以由 hls.js 直接从保存的位置起播，此时无需额外发起定位。续播时核对首帧的 `frame_time`、播放位置和后续心跳。
 
 ### 一次定位的事件顺序
 
@@ -38,9 +38,9 @@ macOS 可在 `~/Library/Application Support/com.hghub.huangguo/` 找到当前的
 
 ### 下载耗时和缓冲耗时
 
-根据 `resource` 关联 `proxy.begin`、`proxy.end` 和 `network.end`。相同资源可能多次请求，用 `request` 与 `attempt` 区分每次尝试。Rust 请求媒体时，等待响应头或后续数据的空闲超时为 10 秒。首次读取 HLS 清单正文时，若连续 3 秒未收到新数据，会丢弃不完整的清单并重试，后续尝试恢复 10 秒的空闲超时。整个请求连同重试和重定向最多等待 20 秒。
+根据 `resource` 关联 `proxy.begin`、`proxy.end` 和 `network.end`。相同资源可能多次请求，用 `request` 与 `attempt` 区分每次尝试。Rust 请求媒体时，等待响应头或后续数据的空闲超时为 10 秒。首次获取 HLS 清单时，如果正文长度未知或不超过 64 KiB，收到响应头后 750 毫秒仍未收到正文就会按原有策略重试。首次请求的清单开始传输后，允许连续 3 秒没有新数据。后续尝试恢复 10 秒的空闲超时。整个请求连同重试和重定向最多等待 20 秒。
 
-Rust 接收完整分片后再返回给播放器。分析上游响应头等待与下载时间时，请比较 `network.end` 中的 `headers_ms` 和 `elapsed_ms`。分析分片入缓冲的时间时，比较 `web.hlsFragLoaded` 与 `web.hlsFragBuffered`。尚无有效计时的字段会记录为 `null`。
+`proxy.end` 中的 `warm: true` 表示预加载分片。成功时返回 0 字节是正常现象，实际下载量记录在 `network.end`。播放时由 Rust 将完整分片交给播放器。分析上游响应头等待与下载时间时，请比较 `network.end` 中的 `headers_ms` 和 `elapsed_ms`。分析分片入缓冲的时间时，比较 `web.hlsFragLoaded` 与 `web.hlsFragBuffered`。尚无有效计时的字段会记录为 `null`。
 
 `api.begin` 和 `api.end` 只覆盖通过业务请求封装发出的调用。匿名读取单部影片详情时，如果首个成功响应在收到响应头后 3 秒内未返回完整正文，客户端会在原有的请求时限内重试。可通过同一 `request` 的 `attempt`、`headers_ms` 和 `elapsed_ms` 判断是否触发。播放地址请求单独记录为 `playback.address`，可按顺序查看每次尝试的耗时、是否成功和错误类型。结合 `web.source.load` 与 `proxy.end` 可区分播放地址等待和清单下载耗时。
 
@@ -60,6 +60,7 @@ pnpm test:playback --scenarios seek,decode
 | 场景 | 检查内容 |
 | --- | --- |
 | `seek` | 共用播放器的点击、拖动、暂停、键盘定位和诊断开关 |
+| `resume` | 续播从保存位置开始，首个分片只加载、写入一次 |
 | `legacy` | 帖子详情独立播放器的定位操作 |
 | `stall` | 延迟分片以验证 8 秒超时记录，恢复后检查首帧 |
 | `decode` | 播放中途触发媒体解码错误，确认从中断处继续播放 |

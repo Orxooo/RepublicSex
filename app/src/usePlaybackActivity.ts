@@ -1,6 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import type Hls from "hls.js";
-import { isIos } from "./api";
+import { isIos, isMacos } from "./api";
+
+const waitForCanPlay = isIos || isMacos;
 
 /** Keep asynchronous autoplay and error recovery subject to the latest page activity. */
 export function usePlaybackActivity(
@@ -30,11 +32,11 @@ export function usePlaybackActivity(
   }, []);
 
   // Starting while the first A/V ranges are still being appended can make
-  // hls.js seek across the initial gap and freeze the iPhone playback clock.
+  // hls.js seek across the initial gap and freeze the WebKit playback clock.
   useLayoutEffect(() => {
     wanted.current = autoPlay;
     const v = videoRef.current;
-    if (!isIos || !autoPlay || !v) return;
+    if (!waitForCanPlay || !autoPlay || !v) return;
     const start = () => {
       if (hlsRef.current && v.paused) play("canplay_autoplay", true);
     };
@@ -86,5 +88,5 @@ export function usePlaybackActivity(
       ? "当前系统无法播放此视频格式" : "视频加载失败，请重试";
   };
 
-  return { play, pause, nativeError, isActive: () => mounted.current && latest.current.active };
+  return { play, pause, nativeError, waitForCanPlay, isActive: () => mounted.current && latest.current.active };
 }

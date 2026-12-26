@@ -85,13 +85,14 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
     const source = typeof sourceOrAutoResume === "string" ? sourceOrAutoResume : "handle";
     const autoResume = typeof sourceOrAutoResume === "boolean" ? sourceOrAutoResume : !v.paused;
 
+    const hls = hlsRef.current;
+    // hls.js seeks to startPosition after the first buffer append. A second
+    // seek during metadata delivery can interrupt decoding and reload the fragment.
+    if (source === "history_resume" && hls?.loadingEnabled && hls.startPosition === target) return;
+
     requestSeek(target, source);
     onWaiting?.();
-    // On VOD resume the manifest handler may already be loading this position.
-    // Restarting hls.js during metadata delivery would demux the same fragment twice.
-    const hls = hlsRef.current;
-    const prepositioned = source === "history_resume" && hls?.loadingEnabled && hls.startPosition === target;
-    if (hls && !prepositioned) {
+    if (hls) {
       try {
         hls.startLoad(target);
       } catch { /* ignore */ }
@@ -247,12 +248,12 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
         const details = hls.levels[hls.firstLevel]?.details;
         const start = resumeAt && details && !details.live && resumeAt < details.totalduration - 3 ? resumeAt : -1;
         if (activity.isActive()) hls.startLoad(start);
-        if (autoPlay && !isIos) activity.play("manifest_autoplay", true);
+        if (autoPlay && !activity.waitForCanPlay) activity.play("manifest_autoplay", true);
       });
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         recoverCountRef.current = 0;
-        // On iOS the first fragment may be buffered before WebKit has a decoded frame.
-        if (!isIos) setReady(true);
+        // The first fragment may be buffered before WebKit has a decoded frame.
+        if (!activity.waitForCanPlay) setReady(true);
       });
       hls.on(Hls.Events.ERROR, (_e, data) => {
         if (video.error?.code === MediaError.MEDIA_ERR_DECODE) return recoverDecode();
