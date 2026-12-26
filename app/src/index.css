@@ -465,6 +465,17 @@ input[type="range"].hg-range::-webkit-slider-thumb { -webkit-appearance: none; w
 
 /* 手机沿用桌面播放栏的三块玻璃，增加触摸热区。 */
 .mobile .player-control { height:44px; }
+/* 保留 44px 触控区。窄屏下高亮距玻璃边缘 5px，内圆角为 14px - 5px。 */
+.plat-ios .player-control { position:relative; background:transparent; }
+.plat-ios .player-control::before {
+  content:""; position:absolute; inset:4px 2px; border-radius:9px; pointer-events:none;
+  transition:background .16s;
+}
+.plat-ios .player-control:is(:active, [data-paused], [aria-expanded=true])::before {
+  background:#ffffff24;
+}
+.plat-ios .player-control:focus-visible { outline:none; }
+.plat-ios .player-control:focus-visible::before { outline:2px solid var(--p-primary); outline-offset:-2px; }
 .mobile .player-restore { width:44px; height:44px; pointer-events:auto; }
 .mobile .player-rates button { height:38px; font-size:14px; }
 .mobile .player-more-menu > button { height:40px; }

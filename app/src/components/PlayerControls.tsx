@@ -115,7 +115,7 @@ export default function PlayerControls({
         }}
         onLostPointerCapture={() => { drag.current = null; }}>
         <div className="player-glass player-transport" {...glassHighlight}>
-          <button className="player-control primary-play" aria-label={paused ? "播放" : "暂停"} title={paused ? "播放 Space" : "暂停 Space"} onClick={onToggle}>
+          <button className="player-control primary-play" data-paused={paused || undefined} aria-label={paused ? "播放" : "暂停"} title={paused ? "播放 Space" : "暂停 Space"} onClick={onToggle}>
             {paused ? <IPlayF size={21} /> : <IPauseF size={18} />}
           </button>
           {onNext && (
