@@ -39,7 +39,7 @@ fn section_path(section: &str, page: u32) -> Result<String, String> {
 
 // Published guest catalog hosts from publish.js on 2026-12-26. The directory
 // itself can time out on a connection where both catalog hosts are reachable.
-const CATALOG_MIRRORS: [&str; 2] = ["https://thu.urmzmurai.cc", "https://thu.neczdwfwj.cc"];
+pub(crate) const CATALOG_MIRRORS: [&str; 2] = ["https://thu.urmzmurai.cc", "https://thu.neczdwfwj.cc"];
 
 // Category shelves load together. Share one anonymous publication lookup, separate from the API line.
 static GUEST_SITES: tokio::sync::OnceCell<Vec<String>> = tokio::sync::OnceCell::const_new();

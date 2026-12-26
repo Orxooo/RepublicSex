@@ -38,7 +38,7 @@ macOS 可在 `~/Library/Application Support/com.hghub.huangguo/` 找到当前的
 
 Rust 接收完整分片后再返回给播放器。分析上游响应头等待与下载时间时，请比较 `network.end` 中的 `headers_ms` 和 `elapsed_ms`。分析分片入缓冲的时间时，比较 `web.hlsFragLoaded` 与 `web.hlsFragBuffered`。尚无有效计时的字段会记录为 `null`。
 
-`api.begin` 和 `api.end` 只覆盖通过业务请求封装发出的调用。播放地址请求单独记录为 `playback.address`，可按顺序查看每次尝试的耗时、是否成功和错误类型。结合 `web.source.load` 与 `proxy.end` 可区分播放地址等待和清单下载耗时。
+`api.begin` 和 `api.end` 只覆盖通过业务请求封装发出的调用。匿名读取单部影片详情时，如果首个成功响应在收到响应头后 3 秒内未返回完整正文，客户端会在原有的请求时限内重试。可通过同一 `request` 的 `attempt`、`headers_ms` 和 `elapsed_ms` 判断是否触发。播放地址请求单独记录为 `playback.address`，可按顺序查看每次尝试的耗时、是否成功和错误类型。结合 `web.source.load` 与 `proxy.end` 可区分播放地址等待和清单下载耗时。
 
 ## 用本地样片排查
 

@@ -1,5 +1,6 @@
 //! 业务命令：登录 / 列表 / 详情 / 播放 / 互动。
 
+use crate::failover::Recovery;
 use crate::net::{base, edge};
 use crate::session::SessionStore;
 use serde_json::{json, Value};
@@ -17,6 +18,12 @@ pub struct Api {
 enum ReadRequest<'a> {
     Edge(&'a str),
     Playback { id: i64, ep: u32 },
+}
+
+fn usable_feed(data: &Value) -> bool {
+    data["items"].as_array().is_some_and(|items| {
+        !items.is_empty() && items.iter().all(|item| item["id"].as_i64().is_some_and(|id| id > 0))
+    })
 }
 
 impl Api {
@@ -41,7 +48,9 @@ impl Api {
     async fn read_on(&self, origin: &str, request: &ReadRequest<'_>, quick: bool) -> Result<Value, String> {
         let token = self.session.token(origin);
         let address = matches!(request, ReadRequest::Playback { .. });
-        let limit = if address && token.is_none() && crate::failover::guest_with_backup(origin) {
+        let limit = if address && token.is_none()
+            && (crate::failover::guest_with_backup(origin) || crate::net::automatic_guest(origin))
+        {
             // A mirror may serve the feed but hang on the playback endpoint.
             // Bound each attempt without issuing concurrent playback POSTs.
             Duration::from_secs(5)
@@ -75,9 +84,19 @@ impl Api {
 
     async fn read(&self, request: ReadRequest<'_>) -> Result<Value, String> {
         let origin = base();
+        let guest = self.session.token(&origin).is_none();
+        let automatic = guest && matches!(&request, ReadRequest::Playback { .. })
+            && crate::net::automatic_guest(&origin);
+        let mode = match &request {
+            ReadRequest::Edge(path) if guest && path.starts_with("/api/videos?page=1&") => {
+                Recovery::GuestFeed(Duration::from_millis(750))
+            }
+            _ if automatic => Recovery::AutomaticPlayback,
+            _ => Recovery::Ordered,
+        };
         let error = match self.read_on(&origin, &request, false).await {
             Ok(value) => return Ok(value),
-            Err(error) if crate::failover::line_failure(&error) => error,
+            Err(error) if mode.eligible(&error) => error,
             Err(error) => return Err(error),
         };
 
@@ -92,16 +111,13 @@ impl Api {
         // there when the first one rejected the server certificate.
         let feed_tls_failure = matches!(operation, ReadRequest::Edge(path) if path.starts_with("/api/videos?"))
             && crate::net::invalid_certificate(&error);
-        let guest_address_timeout = matches!(operation, ReadRequest::Playback { .. })
-            && crate::failover::guest_with_backup(&origin)
-            && self.session.token(&origin).is_none()
+        let guest_address_timeout = guest && matches!(operation, ReadRequest::Playback { .. })
+            && (automatic || crate::failover::guest_with_backup(&origin))
             && error == "请求超时";
-        let guest_first_page = matches!(operation, ReadRequest::Edge(path) if path.starts_with("/api/videos?page=1&"))
-            && self.session.token(&origin).is_none();
         let (next, value) = crate::failover::recover(
             &origin,
             error,
-            guest_first_page.then_some(Duration::from_secs(2)),
+            mode,
             |candidate| async move {
                 if feed_tls_failure || guest_address_timeout {
                     return false;
@@ -115,7 +131,18 @@ impl Api {
                     Err(_) => false,
                 }
             },
-            |candidate| async move { self.read_on(&candidate, operation, true).await },
+            |candidate| async move {
+                if let (Recovery::GuestFeed(_), ReadRequest::Edge(path)) = (mode, operation) {
+                    let read = crate::net::edge_once(&candidate, "GET", path, None, None);
+                    let feed = tokio::time::timeout(Duration::from_secs(8), read)
+                        .await.map_err(|_| "请求超时")??;
+                    if !usable_feed(&feed) {
+                        return Err("备用线路没有返回可播放的片单".into());
+                    }
+                    return Ok(feed);
+                }
+                self.read_on(&candidate, operation, true).await
+            },
         ).await?;
 
         if !crate::net::set_automatic_base(&origin, &next) {
@@ -624,6 +651,15 @@ pub async fn api_post_comments(
 mod tests {
     use super::is_newer;
     use serde_json::Value;
+
+    #[test]
+    fn guest_feed_needs_video_ids_before_it_can_win() {
+        use serde_json::json;
+        for empty in [Value::Null, json!({}), json!({"items":[]}), json!({"items":[{}]})] {
+            assert!(!super::usable_feed(&empty));
+        }
+        assert!(super::usable_feed(&json!({"items":[{"id": 12}]})));
+    }
 
     #[tokio::test]
     #[ignore = "live backup servers; requires a fault-injecting HTTPS proxy and HGHUB_FAILOVER_TEST_DIR"]

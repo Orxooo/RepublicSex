@@ -30,16 +30,28 @@ use std::time::{Duration, Instant};
 /// 默认上游（固定线路 1）。
 pub const DEFAULT_BASE: &str = "https://huangguoai.com";
 
-/// 当前上游基址（不带结尾斜杠）。可在设置里切到固定线路 2 或镜像线路，运行时立即生效。
-static BASE: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new(DEFAULT_BASE.to_string()));
+struct ActiveLine {
+    origin: String,
+    automatic: bool,
+}
+
+static BASE: Lazy<RwLock<ActiveLine>> = Lazy::new(|| RwLock::new(ActiveLine {
+    origin: DEFAULT_BASE.to_string(),
+    automatic: false,
+}));
 /// 线路配置落盘位置（应用数据目录/line.json），由 [`bind_base`] 在启动时绑定。
 static BASE_FILE: Lazy<RwLock<Option<PathBuf>>> = Lazy::new(|| RwLock::new(None));
 
 /// 当前上游基址。
 pub fn base() -> String {
     BASE.read()
-        .map(|b| b.clone())
+        .map(|b| b.origin.clone())
         .unwrap_or_else(|_| DEFAULT_BASE.to_string())
+}
+
+pub(crate) fn automatic_guest(origin: &str) -> bool {
+    !trusted_auth_origin(origin)
+        && BASE.read().is_ok_and(|line| line.automatic && line.origin == origin)
 }
 
 /// 线路必须是纯 HTTPS origin，不允许路径、认证、查询串或片段。
@@ -72,7 +84,7 @@ pub fn bind_base(dir: &std::path::Path) {
                 .and_then(normalize_base)
             {
                 if let Ok(mut cur) = BASE.write() {
-                    *cur = next;
+                    *cur = ActiveLine { origin: next, automatic: false };
                 }
             }
         }
@@ -88,7 +100,7 @@ pub fn set_base(url: &str) -> Result<String, String> {
         .ok_or_else(|| "线路地址无效（需要纯 HTTPS 站点地址，禁止内网）".to_string())?;
     let previous = base();
     if let Ok(mut cur) = BASE.write() {
-        *cur = next.clone();
+        *cur = ActiveLine { origin: next.clone(), automatic: false };
     }
     if let Some(path) = BASE_FILE.read().ok().and_then(|p| p.clone()) {
         let _ = std::fs::write(path, json!({ "base": next }).to_string());
@@ -108,10 +120,10 @@ pub fn set_base(url: &str) -> Result<String, String> {
 /// Automatic failover is temporary and must not replace a manual choice made in the meantime.
 pub(crate) fn set_automatic_base(expected: &str, next: &str) -> bool {
     let Ok(mut current) = BASE.write() else { return false };
-    if current.as_str() != expected {
+    if current.origin != expected {
         return false;
     }
-    *current = next.to_string();
+    *current = ActiveLine { origin: next.to_string(), automatic: true };
     drop(current);
     crate::playback_log::record(
         "line.automatic_changed",
@@ -597,6 +609,8 @@ async fn edge_request(
     let mut attempt = 0;
     let guest_get = method.eq_ignore_ascii_case("GET") && body.is_none() && token.is_none();
     let can_retry = retry_reads && method.eq_ignore_ascii_case("GET") && body.is_none();
+    let guest_detail = can_retry && guest_get
+        && path.strip_prefix("/api/videos/").is_some_and(|id| id.parse::<u64>().is_ok());
     let value = with_retry(can_retry, || {
         attempt += 1;
         let attempt = attempt;
@@ -639,7 +653,14 @@ async fn edge_request(
                         next = edge_redirect_target(&target, status.as_u16(), location, guest_get)?;
                         continue;
                     }
-                    let text = resp.text().await.map_err(|e| err_text(&e))?;
+                    // The episode list can stall after a successful header. Give the
+                    // existing GET retry time to complete inside the request budget.
+                    let text = if guest_detail && attempt == 1 && status.is_success() {
+                        tokio::time::timeout(Duration::from_secs(3), resp.text())
+                            .await.map_err(|_| "请求超时".to_string())?
+                    } else {
+                        resp.text().await
+                    }.map_err(|e| err_text(&e))?;
                     if status.as_u16() == 401 || status.as_u16() == 403 {
                         return Err("401".to_string());
                     }
