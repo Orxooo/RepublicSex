@@ -31,27 +31,44 @@ use std::time::{Duration, Instant};
 pub const DEFAULT_BASE: &str = "https://huangguoai.com";
 
 struct ActiveLine {
-    origin: String,
-    automatic: bool,
+    selected: String,
+    playback: String,
 }
 
-static BASE: Lazy<RwLock<ActiveLine>> = Lazy::new(|| RwLock::new(ActiveLine {
-    origin: DEFAULT_BASE.to_string(),
-    automatic: false,
-}));
+impl ActiveLine {
+    fn selected(origin: String) -> Self {
+        Self { playback: origin.clone(), selected: origin }
+    }
+
+    // Automatic recovery may redirect anonymous reads, never a password or session.
+    fn recover(&mut self, expected: &str, next: &str) -> bool {
+        if self.playback != expected {
+            return false;
+        }
+        self.playback = next.to_owned();
+        true
+    }
+}
+
+static BASE: Lazy<RwLock<ActiveLine>> = Lazy::new(|| RwLock::new(ActiveLine::selected(DEFAULT_BASE.into())));
 /// 线路配置落盘位置（应用数据目录/line.json），由 [`bind_base`] 在启动时绑定。
 static BASE_FILE: Lazy<RwLock<Option<PathBuf>>> = Lazy::new(|| RwLock::new(None));
 
-/// 当前上游基址。
+/// 当前播放线路，可能是临时备用站点。
 pub fn base() -> String {
     BASE.read()
-        .map(|b| b.origin.clone())
+        .map(|b| b.playback.clone())
         .unwrap_or_else(|_| DEFAULT_BASE.to_string())
+}
+
+/// 登录、注册和已登录的账号操作始终使用用户选择的站点。
+pub(crate) fn account_base() -> String {
+    BASE.read().map(|line| line.selected.clone()).unwrap_or_default()
 }
 
 pub(crate) fn automatic_guest(origin: &str) -> bool {
     !trusted_auth_origin(origin)
-        && BASE.read().is_ok_and(|line| line.automatic && line.origin == origin)
+        && BASE.read().is_ok_and(|line| line.playback == origin && line.selected != origin)
 }
 
 /// 线路必须是纯 HTTPS origin，不允许路径、认证、查询串或片段。
@@ -84,7 +101,7 @@ pub fn bind_base(dir: &std::path::Path) {
                 .and_then(normalize_base)
             {
                 if let Ok(mut cur) = BASE.write() {
-                    *cur = ActiveLine { origin: next, automatic: false };
+                    *cur = ActiveLine::selected(next);
                 }
             }
         }
@@ -100,7 +117,7 @@ pub fn set_base(url: &str) -> Result<String, String> {
         .ok_or_else(|| "线路地址无效（需要纯 HTTPS 站点地址，禁止内网）".to_string())?;
     let previous = base();
     if let Ok(mut cur) = BASE.write() {
-        *cur = ActiveLine { origin: next.clone(), automatic: false };
+        *cur = ActiveLine::selected(next.clone());
     }
     if let Some(path) = BASE_FILE.read().ok().and_then(|p| p.clone()) {
         let _ = std::fs::write(path, json!({ "base": next }).to_string());
@@ -120,10 +137,9 @@ pub fn set_base(url: &str) -> Result<String, String> {
 /// Automatic failover is temporary and must not replace a manual choice made in the meantime.
 pub(crate) fn set_automatic_base(expected: &str, next: &str) -> bool {
     let Ok(mut current) = BASE.write() else { return false };
-    if current.origin != expected {
+    if !current.recover(expected, next) {
         return false;
     }
-    *current = ActiveLine { origin: next.to_string(), automatic: true };
     drop(current);
     crate::playback_log::record(
         "line.automatic_changed",
@@ -1012,6 +1028,20 @@ mod tests {
         for raw in ["alice:secret@127.0.0.1:7897", "not a url secret", ""] {
             assert_eq!(redact_proxy(raw), "[已配置，原始值已隐藏]");
         }
+    }
+
+    #[test]
+    fn reading_from_a_backup_never_moves_the_account() {
+        let mut line = ActiveLine::selected(DEFAULT_BASE.into());
+        let backup = crate::catalog::CATALOG_MIRRORS[0];
+        assert!(line.recover(DEFAULT_BASE, "https://huangguoai.ai"));
+        assert!(line.recover("https://huangguoai.ai", backup));
+        assert_eq!(line.playback, backup);
+        assert_eq!(line.selected, DEFAULT_BASE);
+        assert!(!line.recover(DEFAULT_BASE, "https://stale.invalid"));
+        line = ActiveLine::selected("https://huangguoai.ai".into());
+        assert_eq!(line.selected, line.playback);
+        assert!(!line.recover(backup, DEFAULT_BASE));
     }
 
     #[test]

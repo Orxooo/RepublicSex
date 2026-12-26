@@ -170,24 +170,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    let lineChanges = 0;
     const start = async () => {
       try {
-        const stop = await listen<{ base: string; needs_login: boolean; guest_only: boolean }>("line-changed", ({ payload }) => {
-          lineChanges += 1;
+        const stop = await listen<{ base: string }>("line-changed", ({ payload }) => {
           mediaContextChanged();
-          setUser(null);
-          const detail = payload.guest_only ? "，当前为游客模式" : payload.needs_login ? "，请重新登录" : "";
-          toast(`已自动切换至 ${hostOf(payload.base)}${detail}`, "info");
+          toast(`播放已自动切换至 ${hostOf(payload.base)}`, "info");
         });
         if (disposed) { stop(); return; }
         unlisten = stop;
       } catch { /* 浏览器预览没有 Tauri 事件 */ }
-      const beforeBoot = lineChanges;
       try {
         const r = await api.boot();
         if (disposed) return;
-        if (beforeBoot === lineChanges && r.user && (r.user as User).id) setUser(r.user as User);
+        if (r.user?.id) setUser(r.user as User);
         if (typeof r.strict_security === "boolean") {
           setStrictSecurityState(r.strict_security);
           setHtmlStrictSecurity(r.strict_security);

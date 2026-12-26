@@ -2,7 +2,7 @@
 
 use crate::failover::Recovery;
 use crate::home_cache::{HomeCache, PAGE_SIZE};
-use crate::net::{base, edge};
+use crate::net::{account_base, base, edge};
 use crate::session::SessionStore;
 use serde_json::{json, Value};
 use std::sync::{Mutex, RwLock};
@@ -167,19 +167,14 @@ impl Api {
         if !crate::net::set_automatic_base(&origin, &next) {
             return self.read_on(&base(), &request, false).await;
         }
-        let needs_login = self.session.token(&origin).is_some() && self.session.token(&next).is_none();
         if let Some(app) = self.app.read().ok().and_then(|handle| handle.clone()) {
-            let _ = app.emit("line-changed", json!({
-                "base": next,
-                "needs_login": needs_login,
-                "guest_only": !crate::net::trusted_auth_origin(&next),
-            }));
+            let _ = app.emit("line-changed", json!({ "base": next }));
         }
         Ok(value)
     }
 
     async fn authed(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
-        let origin = base();
+        let origin = account_base();
         let token = self
             .session
             .token(&origin)
@@ -209,6 +204,7 @@ pub async fn net_diag() -> Result<Value, String> {
 pub async fn line_state() -> Result<Value, String> {
     Ok(json!({
         "base": base(),
+        "account_base": account_base(),
         "default": crate::net::DEFAULT_BASE,
         "fixed": crate::lines::fixed(),
         "fallback": crate::lines::fallback(),
@@ -218,7 +214,7 @@ pub async fn line_state() -> Result<Value, String> {
 /// 手动切换线路：立即生效并落盘（下次启动沿用）。
 #[tauri::command]
 pub async fn line_set(state: State<'_, Api>, url: String) -> Result<String, String> {
-    let previous = base();
+    let previous = account_base();
     let next = crate::net::set_base(&url)?;
     state.clear_home();
     if previous != next {
@@ -365,11 +361,11 @@ pub fn set_orientation(webview: tauri::Webview, landscape: bool) -> Result<(), S
 
 #[tauri::command]
 pub async fn app_boot(state: State<'_, Api>) -> Result<Value, String> {
-    let origin = base();
+    let origin = account_base();
     Ok(json!({
         "user": state.session.user(&origin),
         "logged_in": state.session.token(&origin).is_some(),
-        "base": origin,
+        "base": base(),
         "strict_security": crate::network_policy::strict_security(),
         "cli_relaxed": crate::network_policy::cli_strict_override() == Some(false),
     }))
@@ -406,7 +402,7 @@ async fn account_request(
     state: &Api, origin: &str, method: &str, path: &str,
     body: Option<Value>, token: Option<&str>,
 ) -> Result<Value, String> {
-    if base() != origin {
+    if account_base() != origin {
         return Err("线路已变化，请重新登录".into());
     }
     #[cfg(any(target_os = "ios", target_os = "macos", target_os = "windows"))]
@@ -437,7 +433,7 @@ async fn sign_in(
     login: impl std::future::Future<Output = Result<Value, String>>,
 ) -> Result<Value, String> {
     let check_line = || {
-        if base() == origin { Ok(()) } else { Err("线路已变化，请重新登录".to_string()) }
+        if account_base() == origin { Ok(()) } else { Err("线路已变化，请重新登录".to_string()) }
     };
     check_line()?;
     let data = match registration {
@@ -467,7 +463,7 @@ pub async fn api_login(
     username: String,
     password: String,
 ) -> Result<Value, String> {
-    let origin = base();
+    let origin = account_base();
     sign_in(&state, &origin, None, password_login(&state, &origin, &username, &password)).await
 }
 
@@ -478,7 +474,7 @@ pub async fn api_register(
     password: String,
     email: String,
 ) -> Result<Value, String> {
-    let origin = base();
+    let origin = account_base();
     let mut body = json!({
         "username": username,
         "password": password,
@@ -496,7 +492,7 @@ pub async fn api_register(
 
 #[tauri::command]
 pub async fn api_logout(state: State<'_, Api>) -> Result<Value, String> {
-    let origin = base();
+    let origin = account_base();
     let token = state.session.token(&origin);
     if token.is_some() {
         let _ = account_request(&state, &origin, "POST", "/api/account/logout",
@@ -509,11 +505,11 @@ pub async fn api_logout(state: State<'_, Api>) -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn api_me(state: State<'_, Api>) -> Result<Value, String> {
-    let origin = base();
+    let origin = account_base();
     let token = state.session.token(&origin);
     let me = public_profile(account_request(&state, &origin, "GET", "/api/account/me",
         None, Some(token.as_deref().ok_or("请先登录")?)).await?);
-    if base() != origin || token != state.session.token(&origin) {
+    if account_base() != origin || token != state.session.token(&origin) {
         return Err("读取账号期间线路已变化".into());
     }
     if let Some(token) = token {
@@ -829,6 +825,7 @@ mod tests {
 
         let feed = api.get("/api/videos?page=1&size=1").await.unwrap();
         assert_eq!(crate::net::base(), "https://hg.45678.eu.org");
+        assert_eq!(crate::net::account_base(), "https://huangguoai.com");
         assert!(api.session.token("https://hg.45678.eu.org").is_none());
         assert_eq!(api.session.token("https://huangguoai.com").as_deref(), Some("fixture-token"));
         let id = feed["items"][0]["id"].as_i64().expect("video id");

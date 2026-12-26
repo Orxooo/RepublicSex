@@ -98,13 +98,14 @@ export default function LinePicker({ open, onClose }: { open: boolean; onClose: 
   };
 
   const pick = async (url: string) => {
-    if (switching || state?.base === url) return;
+    if (switching || (state?.base === url && state.account_base === url)) return;
     setSwitching(url);
     try {
       const next = await api.lineSet(url);
-      if (next !== state?.base) setUser(null);
-      setState((s) => (s ? { ...s, base: next } : s));
-      toast(`线路已切换到 ${hostOf(next)}，跨站点需重新登录`, "ok");
+      const changedAccount = next !== state?.account_base;
+      if (changedAccount) setUser(null);
+      setState((s) => (s ? { ...s, base: next, account_base: next } : s));
+      toast(`线路已切换到 ${hostOf(next)}${changedAccount ? "，跨站点需重新登录" : ""}`, "ok");
     } catch (e) {
       toast((e as Error).message || "切换失败", "info");
     } finally {
@@ -122,7 +123,9 @@ export default function LinePicker({ open, onClose }: { open: boolean; onClose: 
         <span className="lib-setting-symbol"><IBoltF size={18} /></span>
         <div className="flex-1 min-w-0">
           <div className="text-xl font-bold text-on leading-tight">播放线路</div>
-          <div className="text-xs text-mut mt-0.5 truncate">当前：{state ? hostOf(state.base) : "读取中…"}</div>
+          <div className="text-xs text-mut mt-0.5 truncate">当前播放 · {state ? hostOf(state.base) : "读取中…"}</div>
+          {state && state.account_base !== state.base &&
+            <div className="text-xs text-mut mt-0.5 truncate">手动选择 · {hostOf(state.account_base)}</div>}
         </div>
         <button onClick={onClose} aria-label="关闭" className="lib-icon-btn"><IClose size={16} /></button>
       </div>
@@ -206,7 +209,7 @@ export default function LinePicker({ open, onClose }: { open: boolean; onClose: 
         )}
 
         <div className="text-[11px] text-dim leading-relaxed px-1 mt-4">
-          重启后恢复手动选择的播放线路。公开栏目加载失败时，应用可通过游客镜像读取栏目，播放线路保持不变。
+          自动切换播放线路时，账号仍使用原来的固定站点。手动更换站点需要重新登录。
         </div>
       </div>
     </div>

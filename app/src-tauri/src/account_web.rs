@@ -77,7 +77,7 @@ pub async fn submit(
         return Err("登录或注册请使用固定线路".into());
     }
     let _lock = ACCOUNT_REQUEST.lock().await;
-    if net::base() != origin {
+    if net::account_base() != origin {
         return Err("线路已变化，请重新登录".into());
     }
     let target = network_policy::parse_target(origin)?;
@@ -136,7 +136,7 @@ pub async fn submit(
     if !matches!(ready, Ok(Some(ref message)) if message == "ready") {
         return Err("账号服务未就绪，请检查网络或切换固定线路".into());
     }
-    if net::base() != origin {
+    if net::account_base() != origin {
         return Err("线路已变化，请重新登录".into());
     }
     let args = json!({ "origin":origin,"method":method,"path":path,"body":body,"account":account });
@@ -145,7 +145,7 @@ pub async fn submit(
     app.run_on_main_thread(move || {
         let valid = CLIENT.with(|slot| {
             slot.borrow().as_ref().is_some_and(|view| {
-                net::base() == expected
+                net::account_base() == expected
                     && view.url().is_ok_and(|url| site(&url, &expected))
                     && view.evaluate_script(&format!("{SUBMIT}({args})")).is_ok()
             })

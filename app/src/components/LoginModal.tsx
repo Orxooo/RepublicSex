@@ -1,11 +1,12 @@
-import { useState } from "react";
-import { api, isMobile } from "../api";
+import { useEffect, useState } from "react";
+import { api, hostOf, isMobile, type LineState } from "../api";
+import LinePicker from "./LinePicker";
 import { useStore } from "../store";
 import { Modal, Sheet } from "./ui";
 import { IClose, Logo } from "../icons";
 
 export default function LoginModal() {
-  const { loginOpen, setLoginOpen, setUser, toast } = useStore();
+  const { loginOpen, setLoginOpen, setUser, toast, strictSecurity } = useStore();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -13,8 +14,19 @@ export default function LoginModal() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
+  const [lines, setLines] = useState<LineState | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  useEffect(() => {
+    if (!loginOpen || choosing) return;
+    let active = true;
+    api.lineState().then(result => { if (active) setLines(result); })
+      .catch(() => { if (active) setErr("无法读取账号线路，请重新打开登录页。"); });
+    return () => { active = false; };
+  }, [loginOpen, choosing]);
+  const available = !!lines && (!strictSecurity || lines.fixed.some(item => item.url === lines.account_base));
+
   const submit = async () => {
-    if (busy) return;
+    if (busy || !available) return;
     if (!username.trim() || !password) { setErr("请输入账号与密码"); return; }
     setBusy(true);
     setErr("");
@@ -37,6 +49,8 @@ export default function LoginModal() {
       setBusy(false);
     }
   };
+
+  if (choosing) return <LinePicker open={loginOpen} onClose={() => setChoosing(false)} />;
 
   /* 移动端用底部抽屉，桌面端用居中弹窗 */
   const body = (
@@ -67,12 +81,15 @@ export default function LoginModal() {
         </label>
       )}
       {err && <div className="text-sm text-danger mt-3" role="alert">{err}</div>}
-      <button type="submit" disabled={busy} className="lib-action mt-5 w-full">
+      <button type="submit" disabled={busy || !available} className="lib-action mt-5 w-full">
         {busy ? "处理中…" : mode === "login" ? "登录" : "注册并登录"}
       </button>
-      <p className="text-xs text-mut mt-4 leading-relaxed">
-        登录和注册使用黄果短剧官网账号，请先选择固定线路。
-      </p>
+      <div className="mt-3 flex items-center justify-between gap-2 text-xs text-mut">
+        <span className="min-w-0 truncate">{!lines ? "正在读取账号线路…" : available
+          ? `账号服务 · ${hostOf(lines.account_base)}` : "游客线路无法登录，请选择固定线路"}</span>
+        <button type="button" disabled={busy} className="shrink-0 py-2 text-primary"
+          onClick={() => { setPassword(""); setErr(""); setLines(null); setChoosing(true); }}>切换线路</button>
+      </div>
     </form>
   );
 
