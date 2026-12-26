@@ -32,12 +32,13 @@ type Props = {
   bottomInset: number;
   onBack?: () => void;
   onNearEnd?: () => void;
+  onFirstPlayback?: (failed: boolean) => void;
   /** 从观看记录续播：起始集数与秒数 */
   startEp?: number;
   startTime?: number;
 };
 
-export default function Feed({ videoIds, queue, queueError, floating, onFloat, onDismiss, startIndex = 0, title = "", mode, kind = "video", active, bottomInset, onBack, onNearEnd, startEp, startTime }: Props) {
+export default function Feed({ videoIds, queue, queueError, floating, onFloat, onDismiss, startIndex = 0, title = "", mode, kind = "video", active, bottomInset, onBack, onNearEnd, onFirstPlayback, startEp, startTime }: Props) {
   const store = useStore();
   const { isLiked, isFav, toggleLikeLocal, toggleFavLocal, toggleFollowLocal, muted, setMuted, volume, setVolume, toast, addHistory, user, setLoginOpen } = store;
   const isDesktop = !isMobile;
@@ -409,18 +410,24 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     return () => { alive = false; };
   }, [playKey, retry, kind, post?.video_url]);
 
-  // 先请求当前播放地址。相邻影片已有封面时，等切换过去再取详情。
+  useEffect(() => {
+    if (active && index === 0 && err) onFirstPlayback?.(true);
+  }, [active, index, err, onFirstPlayback]);
+
+  // 首屏快照的封面会在起播后补齐。只按实际需要的编号取详情，补齐时保留进行中的请求。
+  const nextDetail = !onFirstPlayback && !cards[videoIds[index + 1]]?.cover ? videoIds[index + 1] : 0;
+  const prevDetail = !onFirstPlayback && !cards[videoIds[index - 1]]?.cover ? videoIds[index - 1] : 0;
   useEffect(() => {
     if (!active || kind !== "video") return;
     let alive = true;
-    const need = [videoIds[index], videoIds[index + 1], videoIds[index - 1]].filter(Boolean);
+    const need = [curId, nextDetail, prevDetail].filter(Boolean);
     need.forEach((id) => {
-      if (details[id] || (id !== curId && cards[id]?.cover)) return;
+      if (details[id]) return;
       api.video(id).then((d) => { if (alive) setDetails((m) => ({ ...m, [id]: d })); }).catch(() => {});
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, videoIds, active, kind, cards]);
+  }, [curId, nextDetail, prevDetail, active, kind]);
 
   const nextEpisode = episodes.find(ep => ep.ep_num === curEp + 1)?.ep_num;
   const continueEpisode = duration > 0 && duration - time <= 12 ? nextEpisode : undefined;
@@ -912,6 +919,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                       className="rs-media"
                       ref={videoRef}
                       src={playUrl}
+                      resumeAt={resumeRef.current?.key === playKey ? resumeRef.current.t : undefined}
                       poster={fs ? undefined : posterUrl}
                       autoPlay
                       active={active}
@@ -928,7 +936,10 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                       onTime={onTimeTick}
                       onDuration={onDurationTick}
                       onSize={(w, h) => setVsize({ w, h })}
-                      onPlaying={() => { setPaused(false); setWaiting(false); setErr(""); }}
+                      onPlaying={() => {
+                        setPaused(false); setWaiting(false); setErr("");
+                        if (onFirstPlayback && (videoRef.current?.el()?.readyState ?? 0) >= 2) onFirstPlayback(false);
+                      }}
                       onPause={() => {
                         setPaused(true);
                         const last = liveRef.current;

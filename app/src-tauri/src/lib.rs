@@ -1,6 +1,7 @@
 mod api;
 mod catalog;
 mod failover;
+mod home_cache;
 mod lines;
 mod logging;
 #[cfg(target_os = "macos")]
@@ -169,6 +170,7 @@ pub fn run() {
             api::api_post_comments,
             api::api_video,
             api::api_play,
+            api::api_prepare_play,
             api::api_comments,
             api::api_comment_send,
             api::api_like,

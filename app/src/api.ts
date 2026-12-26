@@ -64,6 +64,15 @@ export type Discovery = {
   topics: { slug: string; title: string; cover?: string }[];
 };
 
+export function mediaContextChanged() {
+  window.dispatchEvent(new Event("rs-media-context-changed"));
+}
+
+function resetPrepared<T>(result: T): T {
+  mediaContextChanged();
+  return result;
+}
+
 export const api = {
   boot: () =>
     call<{
@@ -73,15 +82,16 @@ export const api = {
       strict_security?: boolean;
       cli_relaxed?: boolean;
     }>("app_boot"),
-  securitySet: (strict: boolean) => call<boolean>("security_set", { strict }),
+  securitySet: (strict: boolean) => call<boolean>("security_set", { strict }).then(resetPrepared),
   login: (username: string, password: string) =>
-    call<{ user: User }>("api_login", { username, password }),
+    call<{ user: User }>("api_login", { username, password }).then(resetPrepared),
   register: (username: string, password: string, email = "") =>
-    call<{ user: User }>("api_register", { username, password, email }),
-  logout: () => call<{ ok: boolean }>("api_logout"),
+    call<{ user: User }>("api_register", { username, password, email }).then(resetPrepared),
+  logout: () => call<{ ok: boolean }>("api_logout").then(resetPrepared),
   me: () => call<User>("api_me"),
 
-  feed: (page = 1, size = 20) => call<Paged<VideoCard>>("api_feed", { page, size }),
+  feed: (page = 1, size = 20, home?: "launch" | "refresh" | "reload") =>
+    call<Paged<VideoCard> & { cached?: boolean }>("api_feed", { page, size, home }),
   category: (cate: string, page = 1, size = 20, sort: "latest" | "hot" = "latest") =>
     call<Paged<VideoCard>>("api_category", { cate, page, size, sort }),
   discover: (section: string, page = 1) =>
@@ -98,13 +108,14 @@ export const api = {
 
   video: (id: number) => call<Detail>("api_video", { id }),
   play: (id: number, ep: number) => call<PlayInfo>("api_play", { id, ep }),
+  preparePlay: (id: number, ep: number) => invoke<PlayInfo>("api_prepare_play", { id, ep }),
 
   comments: (id: number, ep: number, page = 1, size = 20) =>
     call<CommentPage>("api_comments", { id, ep, page, size }),
   commentSend: (id: number, ep: number, text: string, replyId?: number) =>
     call<unknown>("api_comment_send", { id, ep, text, replyId: replyId ?? null }),
 
-  clearCache: () => invoke<void>("cache_clear"),
+  clearCache: () => invoke<void>("cache_clear").then(resetPrepared),
   netDiag: () => invoke<Record<string, unknown>>("net_diag"),
   postLike: (id: number, on: boolean) => invoke<unknown>("api_post_like", { id, on }),
   postCollect: (id: number, on: boolean) => invoke<unknown>("api_post_collect", { id, on }),
@@ -115,7 +126,7 @@ export const api = {
 
   /* 线路（数据源）：固定线路写死在 Rust 侧，镜像线路按需从地址发布页拉取 */
   lineState: () => call<LineState>("line_state"),
-  lineSet: (url: string) => call<string>("line_set", { url }),
+  lineSet: (url: string) => call<string>("line_set", { url }).then(resetPrepared),
   lineMirrors: () => call<LineMirrors>("line_mirrors"),
   lineProbe: (urls: string[]) => call<LineProbe[]>("line_probe", { urls }),
 

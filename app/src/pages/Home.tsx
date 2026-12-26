@@ -32,11 +32,13 @@ export default function Home({ active, bottomInset, floating, onFloat, onDismiss
   const [error, setError] = useState("");
   const cursor = useRef({ next: 1, pages: 0, running: false });
   const current = cursor.current;
+  const cachedLaunch = useRef<"pending" | "refreshing" | null>(null);
 
   // A new selection owns its own cursor. Late pages cannot replace a newer selection.
-  async function load(replace = false, selected = mode, filter = unseen, first = 1) {
+  async function load(replace = false, selected = mode, filter = unseen, first = 1, launch = false) {
     if (!replace && (current.running || current !== cursor.current || done)) return;
     if (replace) {
+      cachedLaunch.current = null;
       cursor.current = { next: first, pages: current.pages, running: false };
       setMode(selected);
       setUnseen(filter);
@@ -55,10 +57,13 @@ export default function Home({ active, bottomInset, floating, onFloat, onDismiss
     try {
       // At most 80 local history entries can be excluded. Continue over fully watched pages.
       do {
+        const home = selected === "recommend" && !filter && request.next === 1
+          ? (launch ? "launch" : "reload") : undefined;
         const result = selected === "newest"
           ? await api.discover("newest", request.next)
-          : await api.feed(request.next, 16);
+          : await api.feed(request.next, 16, home);
         if (request !== cursor.current) return;
+        if (home === "launch" && "cached" in result && result.cached === true) cachedLaunch.current = "pending";
         request.pages = result.pagination?.pages || request.next;
         if (!result.items.length) request.pages = request.next;
         if (selected === "random" && request.next === 1 && request.pages > 1) {
@@ -84,7 +89,34 @@ export default function Home({ active, bottomInset, floating, onFloat, onDismiss
     }
   }
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    const cancel = () => { cachedLaunch.current = null; };
+    window.addEventListener("rs-media-context-changed", cancel);
+    void load(false, "recommend", false, 1, true);
+    return () => {
+      cancel();
+      window.removeEventListener("rs-media-context-changed", cancel);
+    };
+  }, []);
+
+  // Refresh missing artwork only after playback starts. Keep the selected
+  // film and queue order even if the server has since reordered its feed.
+  function finishLaunch(failed: boolean) {
+    if (cachedLaunch.current !== "pending") return;
+    if (failed) {
+      void load(true, "recommend", false);
+      return;
+    }
+    cachedLaunch.current = "refreshing";
+    const initial = cursor.current;
+    void api.feed(1, 16, "refresh").then(result => {
+      if (cursor.current !== initial || cachedLaunch.current !== "refreshing") return;
+      cachedLaunch.current = null;
+      const latest = new Map(result.items.map(item => [item.id, item]));
+      setItems(previous => previous.map(item => latest.get(item.id) ?? item));
+    }).catch(() => { if (cursor.current === initial) cachedLaunch.current = null; });
+  }
+
   const nextBatch = () => {
     let next = current.next > current.pages ? 1 : current.next;
     if (mode === "random" && current.pages > 2) {
@@ -113,6 +145,7 @@ export default function Home({ active, bottomInset, floating, onFloat, onDismiss
       <div className="relative min-h-0 flex-1">
         {items.length ? (
           <Feed key={generation} videoIds={ids} queue={items} floating={floating} onDismiss={onDismiss} onFloat={onFloat} mode="home" active={active} bottomInset={bottomInset}
+            onFirstPlayback={cachedLaunch.current ? finishLaunch : undefined}
             onNearEnd={!done && !loading ? () => void load() : undefined} queueError={error} />
         ) : <div className="absolute inset-0 flex items-center justify-center">
           {loading ? <div className="w-9 h-9 spinner" /> : error ?

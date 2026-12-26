@@ -19,6 +19,7 @@ export type VideoHandle = {
 
 type Props = {
   src: string;
+  resumeAt?: number;
   poster?: string;
   autoPlay?: boolean;
   active?: boolean;
@@ -48,7 +49,7 @@ type Props = {
 
 /** 只负责「播」：hls.js + video 元素，控制条由外层渲染。 */
 const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
-  { src, poster, autoPlay = true, active = true, diagnosticContext = {}, muted = false, loop = false, fit = "contain",
+  { src, resumeAt, poster, autoPlay = true, active = true, diagnosticContext = {}, muted = false, loop = false, fit = "contain",
     scale = 1, panX = 0, panY = 0, isGesturing = false,
     volume = 1, rate = 1,
     onTime, onDuration, onSize, onPlaying, onPause, onWaiting, onEnded, onError, onClick, className = "" },
@@ -237,7 +238,11 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
       hls.loadSource(url);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        if (activity.isActive()) hls.startLoad();
+        // Load the saved position directly for VOD with a known duration.
+        // The metadata callback still handles native playback and master playlists.
+        const details = hls.levels[hls.firstLevel]?.details;
+        const start = resumeAt && details && !details.live && resumeAt < details.totalduration - 3 ? resumeAt : -1;
+        if (activity.isActive()) hls.startLoad(start);
         if (autoPlay && !isIos) activity.play("manifest_autoplay", true);
       });
       hls.on(Hls.Events.FRAG_BUFFERED, () => {

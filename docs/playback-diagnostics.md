@@ -23,6 +23,10 @@ macOS 可在 `~/Library/Application Support/com.hghub.huangguo/` 找到当前的
 
 每行是一条 JSON 记录。`ts` 为 UTC 写入时间，`pid` 为进程编号，`seq` 为序号，`strict` 表示当时的安全模式。前端约每 250 毫秒批量写入，分析短间隔事件时优先看 `data.at` 和同一页面内的 `data.mono_ms`。
 
+### 启动和切换影片
+
+从 `process.start` 开始计时。`home.cache_hit` 表示启动时复用了本地片单，后续的首页请求用于更新片单。`playback.address` 记录前台获取播放地址的耗时，`preload.address` 记录预加载请求。支持视频帧回调的设备通过 `web.media.first_frame` 记录首帧提交显示的时间。使用该事件的 `data.at` 可排除日志批量写入的延迟。续播时还应核对 `frame_time`、`web.seek.resumed` 和后续心跳。
+
 ### 一次定位的事件顺序
 
 通过 `pid`、`data.session`、`data.player` 和 `data.seek` 关联同一次操作。

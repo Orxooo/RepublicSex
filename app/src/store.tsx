@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { api, hostOf, platform as envPlatform } from "./api";
+import { api, hostOf, mediaContextChanged, platform as envPlatform } from "./api";
 import { isStrictSecurity, setStrictSecurity as setHtmlStrictSecurity } from "./html";
 import type { User } from "./types";
 
@@ -175,6 +175,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const stop = await listen<{ base: string; needs_login: boolean; guest_only: boolean }>("line-changed", ({ payload }) => {
           lineChanges += 1;
+          mediaContextChanged();
           setUser(null);
           const detail = payload.guest_only ? "，当前为游客模式" : payload.needs_login ? "，请重新登录" : "";
           toast(`已自动切换至 ${hostOf(payload.base)}${detail}`, "info");

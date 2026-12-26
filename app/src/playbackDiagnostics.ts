@@ -131,6 +131,7 @@ export function usePlayerDiagnostics(videoRef: RefObject<HTMLVideoElement | null
     const v = videoRef.current;
     if (!v) return;
     let frame: number | undefined;
+    let firstFrame: number | undefined;
     let lastHeartbeat = 0;
     let timeoutReported = 0;
     const emit = (event: string, data: Data = {}) => {
@@ -147,6 +148,13 @@ export function usePlayerDiagnostics(videoRef: RefObject<HTMLVideoElement | null
     const onEvent = (e: Event) => {
       if (!playbackLogEnabled()) return;
       const p = pending.current;
+      if (e.type === "loadstart" && v.requestVideoFrameCallback) {
+        if (firstFrame != null) v.cancelVideoFrameCallback?.(firstFrame);
+        firstFrame = v.requestVideoFrameCallback((_now, metadata) => {
+          firstFrame = undefined;
+          emit("media.first_frame", { frame_time: round(metadata.mediaTime) });
+        });
+      }
       if (e.type === "seeking" && p) p.seeks++;
       if (e.type === "seeked" && p) p.seeked = true;
       emit(`media.${e.type}`, p ? { seek: p.id, target: round(p.target), elapsed_ms: Math.round(performance.now() - p.start), seeking_events: p.seeks } : {});
@@ -180,6 +188,7 @@ export function usePlayerDiagnostics(videoRef: RefObject<HTMLVideoElement | null
       emit("player.unmount");
       events.forEach(event => v.removeEventListener(event, onEvent));
       clearInterval(heartbeat); unsubscribe();
+      if (firstFrame != null) v.cancelVideoFrameCallback?.(firstFrame);
       if (frame != null) v.cancelVideoFrameCallback?.(frame);
     };
   }, []);

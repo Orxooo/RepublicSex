@@ -1,16 +1,18 @@
 //! 业务命令：登录 / 列表 / 详情 / 播放 / 互动。
 
 use crate::failover::Recovery;
+use crate::home_cache::{HomeCache, PAGE_SIZE};
 use crate::net::{base, edge};
 use crate::session::SessionStore;
 use serde_json::{json, Value};
-use std::sync::RwLock;
+use std::sync::{Mutex, RwLock};
 use std::time::Duration;
 use tauri::{Emitter, State};
 use tauri_plugin_opener::OpenerExt;
 
 pub struct Api {
     pub session: SessionStore,
+    home: Mutex<HomeCache>,
     failover_lock: tokio::sync::Mutex<()>,
     app: RwLock<Option<tauri::AppHandle>>,
 }
@@ -30,15 +32,32 @@ impl Api {
     pub fn new() -> Self {
         Self {
             session: SessionStore::new(),
+            home: Mutex::default(),
             failover_lock: tokio::sync::Mutex::new(()),
             app: RwLock::new(None),
         }
     }
 
     pub fn bind_app(&self, app: tauri::AppHandle) {
+        use tauri::Manager;
+        if let (Ok(dir), Ok(mut cache)) = (app.path().app_cache_dir(), self.home.lock()) {
+            cache.bind(dir);
+        }
         if let Ok(mut handle) = self.app.write() {
             *handle = Some(app);
         }
+    }
+
+    fn clear_home(&self) {
+        if let Ok(mut cache) = self.home.lock() {
+            cache.clear();
+        }
+    }
+
+    fn public_home(&self, origin: &str) -> bool {
+        (origin == crate::net::DEFAULT_BASE || crate::net::automatic_guest(origin))
+            && self.session.current.lock().is_ok_and(|session| session.token.is_empty())
+            && crate::network_policy::strict_security()
     }
 
     async fn get(&self, path: &str) -> Result<Value, String> {
@@ -201,6 +220,7 @@ pub async fn line_state() -> Result<Value, String> {
 pub async fn line_set(state: State<'_, Api>, url: String) -> Result<String, String> {
     let previous = base();
     let next = crate::net::set_base(&url)?;
+    state.clear_home();
     if previous != next {
         state.session.clear();
     }
@@ -357,8 +377,9 @@ pub async fn app_boot(state: State<'_, Api>) -> Result<Value, String> {
 
 /// 切换严格安全模式（关闭后回退到兼容清洗与网络守卫模式，立即生效并落盘）。
 #[tauri::command]
-pub async fn security_set(strict: bool) -> Result<bool, String> {
+pub async fn security_set(state: State<'_, Api>, strict: bool) -> Result<bool, String> {
     crate::network_policy::set_strict_security(strict)?;
+    state.clear_home();
     crate::net::refresh_client();
     crate::media::clear_caches();
     crate::playback_log::record(
@@ -393,6 +414,7 @@ pub async fn api_login(
         return Err("登录期间线路已变化，请重新登录".into());
     }
     state.session.set(&origin, token, user.clone());
+    state.clear_home();
     Ok(json!({ "user": user }))
 }
 
@@ -430,6 +452,7 @@ pub async fn api_register(
         return Err("注册期间线路已变化，请重新登录".into());
     }
     state.session.set(&origin, token, user.clone());
+    state.clear_home();
     Ok(json!({ "user": user }))
 }
 
@@ -446,6 +469,7 @@ pub async fn api_logout(state: State<'_, Api>) -> Result<Value, String> {
     )
     .await;
     state.session.clear();
+    state.clear_home();
     Ok(json!({ "ok": true }))
 }
 
@@ -466,10 +490,53 @@ pub async fn api_me(state: State<'_, Api>) -> Result<Value, String> {
 /* ───────────────────────── 列表 ───────────────────────── */
 
 #[tauri::command]
-pub async fn api_feed(state: State<'_, Api>, page: u32, size: u32) -> Result<Value, String> {
-    state
-        .get(&format!("/api/videos?page={page}&size={size}"))
-        .await
+pub async fn api_feed(
+    state: State<'_, Api>, page: u32, size: u32, home: Option<String>,
+) -> Result<Value, String> {
+    let path = format!("/api/videos?page={page}&size={size}");
+    let origin = base();
+    let refresh = home.as_deref() == Some("refresh");
+    let eligible = page == 1 && size == PAGE_SIZE && state.public_home(&origin);
+    if refresh && !eligible {
+        return Err("推荐页已变化".into());
+    }
+    if !eligible || !matches!(home.as_deref(), Some("launch" | "reload" | "refresh")) {
+        return state.get(&path).await;
+    }
+
+    let launch = home.as_deref() == Some("launch");
+    let revision = if let Ok(mut cache) = state.home.lock() {
+        if home.as_deref() == Some("reload") {
+            cache.clear();
+        }
+        if launch && origin == crate::net::DEFAULT_BASE && origin == base() && state.public_home(&origin) {
+            if let Some((source, data)) = cache.read() {
+                // A cached page must use the working public origin for the
+                // fresh playback request, without changing the saved line.
+                if source == origin || crate::net::set_automatic_base(&origin, &source) {
+                    crate::playback_log::record("home.cache_hit", || json!({"size": size}));
+                    return Ok(data);
+                }
+            }
+        }
+        Some(cache.revision())
+    } else {
+        None
+    };
+
+    // Background refresh must never switch the route of the playing film.
+    let feed = if refresh {
+        crate::net::edge_once(&origin, "GET", &path, None, None).await?
+    } else {
+        state.get(&path).await?
+    };
+    let source = base();
+    if state.public_home(&source) && (!refresh || source == origin) {
+        if let (Some(revision), Ok(mut cache)) = (revision, state.home.lock()) {
+            cache.save(revision, &source, &feed);
+        }
+    }
+    Ok(feed)
 }
 
 #[tauri::command]
@@ -550,6 +617,25 @@ pub async fn api_play(state: State<'_, Api>, id: i64, ep: u32) -> Result<Value, 
     state.read(ReadRequest::Playback { id, ep }).await
 }
 
+// Speculation cannot select a new line or queue retries ahead of a foreground play.
+#[tauri::command]
+pub async fn api_prepare_play(state: State<'_, Api>, id: i64, ep: u32) -> Result<Value, String> {
+    let origin = base();
+    let token = state.session.token(&origin);
+    let started = std::time::Instant::now();
+    let result = tokio::time::timeout(
+        Duration::from_secs(3),
+        crate::playback::episode(&origin, id, ep, token.as_deref()),
+    ).await.unwrap_or_else(|_| Err("预加载超时".into()));
+    crate::playback_log::record("preload.address", || json!({
+        "elapsed_ms": started.elapsed().as_millis(), "ok": result.is_ok()
+    }));
+    if origin != base() || token != state.session.token(&origin) {
+        return Err("播放线路或登录状态已变化".into());
+    }
+    result
+}
+
 /* ───────────────────────── 评论 / 互动 ───────────────────────── */
 
 #[tauri::command]
@@ -613,7 +699,8 @@ pub async fn api_follow(state: State<'_, Api>, uid: i64, on: bool) -> Result<Val
 /* ───────────────────────── 本地缓存 ───────────────────────── */
 
 #[tauri::command]
-pub async fn cache_clear() -> Result<(), String> {
+pub async fn cache_clear(state: State<'_, Api>) -> Result<(), String> {
+    state.clear_home();
     crate::media::clear_caches();
     Ok(())
 }

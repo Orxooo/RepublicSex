@@ -99,7 +99,7 @@ export default function Settings({ onBack }: { onBack: () => void; wide: boolean
                   <span className="lib-setting-symbol"><IBroom size={16} /></span>
                   <div className="flex-1 min-w-0">
                     <div className="text-[14px] text-on">清理缓存</div>
-                    <div className="text-xs text-mut">释放封面和播放缓存，保留观看记录</div>
+                    <div className="text-xs text-mut">清理首页推荐、封面和播放缓存，保留观看记录</div>
                   </div>
                   <IChevR size={15} className="text-mut" />
                 </button>
@@ -256,7 +256,7 @@ export default function Settings({ onBack }: { onBack: () => void; wide: boolean
         <div className="p-5">
           <div className="text-[14.5px] font-bold text-on">清理缓存</div>
           <p className="text-[12px] text-mut leading-relaxed mt-2">
-            将清除本次使用产生的封面和播放缓存。收藏、观看记录、搜索历史与登录状态都会保留。
+            将清除首页推荐、封面和播放缓存。收藏、观看记录、搜索历史与登录状态都会保留。
           </p>
           <div className="flex gap-2 mt-5">
             <button onClick={() => setClearOpen(false)} className="flex-1 h-9 rounded-(--r-ctl) bg-s3 text-[14px] text-on/80 pressable">取消</button>
