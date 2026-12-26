@@ -7,7 +7,7 @@ import { Avatar, Img, Sheet } from "./ui";
 import VideoSurface, { type VideoHandle } from "./VideoSurface";
 import { FloatingBar } from "./FloatingBar";
 import { Queue } from "./Queue";
-import { preloadEpisode } from "./preload";
+import { prepare } from "./preload";
 import PlayerControls from "./PlayerControls";
 import PlaybackLock from "./PlaybackLock";
 import { ArticlePanel, CommentsPanel, EpisodesPanel } from "./Panels";
@@ -48,7 +48,9 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
   const [index, setIndex] = useState(startIndex);
   const [epMap, setEpMap] = useState<Record<number, number>>(() => (startEp ? { [videoIds[startIndex]]: startEp } : {}));
   const [retry, setRetry] = useState(0);
-  const prepared = useRef<{key: string; url: string; at: number} | null>(null);
+  const [visible, setVisible] = useState(!document.hidden);
+  const prepared = useRef<ReturnType<typeof prepare> | null>(null);
+  const promoted = useRef("");
   const [details, setDetails] = useState<Record<number, Detail>>({});
   const [playUrls, setPlayUrls] = useState<Record<string, string>>({});
   const cards = useMemo<Record<number, VideoCard>>(() =>
@@ -153,6 +155,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
       }
     }
     if (!active || kind === "post" || !duration || t <= 0 || (resumeRef.current?.key === playKey && t < 1)) return setTime(t);
+    if (v && !v.seeking && !v.paused && v.readyState >= 3) promoted.current = "";
     liveRef.current = { id: curId, ep: curEp, dur: duration, t };
     if (gesture.current?.mode !== "scrub") {
       setTime(t);
@@ -388,15 +391,21 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
       return;
     }
     let alive = true;
-    const warm = prepared.current;
-    const next = warm?.key === playKey && Date.now() - warm.at < 60000
-      ? Promise.resolve({ video_url: warm.url }) : api.play(curId, curEp);
-    prepared.current = null;
-    next.then(info => {
+    const load = async () => {
+      promoted.current = "";
+      // An early swipe can arrive while the speculative address is still pending.
+      const entry = prepared.current;
+      const ready = entry?.key === playKey && Date.now() - entry.created < 60000 ? await entry.url : "";
       if (!alive) return;
-      if (!info?.video_url) throw new Error("暂无播放地址");
-      setPlayUrls({ [playKey]: info.video_url });
-    }).catch(e => { if (alive) setErr((e as Error).message || "获取播放地址失败"); });
+      const reuse = ready && entry === prepared.current;
+      prepared.current = null;
+      const url = reuse ? ready : (await api.play(curId, curEp))?.video_url;
+      if (!alive) return;
+      if (!url) throw new Error("暂无播放地址");
+      if (reuse) promoted.current = playKey;
+      setPlayUrls({ [playKey]: url });
+    };
+    void load().catch(e => { if (alive) setErr((e as Error).message || "获取播放地址失败"); });
     return () => { alive = false; };
   }, [playKey, retry, kind, post?.video_url]);
 
@@ -414,22 +423,48 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
   }, [index, videoIds, active, kind, cards]);
 
   const nextEpisode = episodes.find(ep => ep.ep_num === curEp + 1)?.ep_num;
-  const nearEnd = duration > 0 && time > 1 && duration - time <= 12;
+  const continueEpisode = duration > 0 && duration - time <= 12 ? nextEpisode : undefined;
+  const upcomingId = continueEpisode ? curId : videoIds[index + 1];
+  const upcoming = useMemo(() => store.history.find(h => h.id === upcomingId), [store.history, upcomingId]);
+  const upcomingEp = continueEpisode || epMap[upcomingId] || upcoming?.ep || 1;
+  const upcomingTime = !continueEpisode && upcoming?.ep === upcomingEp && upcoming.t > 1 &&
+    (!upcoming.dur || upcoming.t < upcoming.dur - 3) ? upcoming.t : 0;
+  const canPrepare = !!playUrl && kind === "video" && active && visible && !paused && !waiting && !err &&
+    time > 1 && (!!continueEpisode || buffered * duration - time >= 5);
+
   useEffect(() => {
-    if (!playUrl || !active || paused || !nearEnd || !nextEpisode || waiting || kind !== "video") return;
-    const key = `${curId}:${nextEpisode}`;
-    if (prepared.current?.key === key && Date.now() - prepared.current.at < 60000) return;
+    if (!canPrepare || !upcomingId) return;
     const controller = new AbortController();
     const { signal } = controller;
     const start = async () => {
-      const url = (await api.play(curId, nextEpisode)).video_url;
-      if (!url || signal.aborted) return;
-      prepared.current = { key, url, at: Date.now() };
-      await preloadEpisode(url, signal);
+      const video = videoRef.current?.el();
+      if (signal.aborted || document.hidden || !video || video.paused || video.seeking || video.readyState < 3) return;
+      if (prepared.current?.key !== `${upcomingId}:${upcomingEp}`) {
+        prepared.current = prepare(upcomingId, upcomingEp, upcomingTime);
+      }
+      const entry = prepared.current;
+      try { await entry.warm(signal); }
+      catch { if (!signal.aborted && prepared.current === entry) prepared.current = null; }
     };
-    void start().catch(() => { if (!signal.aborted) prepared.current = null; });
-    return () => controller.abort();
-  }, [active, paused, nearEnd, nextEpisode, waiting, kind, curId, playUrl]);
+    const timer = window.setTimeout(start, 450);
+    const stop = () => { window.clearTimeout(timer); controller.abort(); };
+    window.addEventListener("rs-media-context-changed", stop);
+    return () => {
+      stop();
+      window.removeEventListener("rs-media-context-changed", stop);
+    };
+  }, [canPrepare, playKey, upcomingId, upcomingEp, upcomingTime]);
+
+  useEffect(() => {
+    const clear = () => { prepared.current = null; };
+    const visibility = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("rs-media-context-changed", clear);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("rs-media-context-changed", clear);
+    };
+  }, []);
 
   /* 切换条目/集数时重置播放与缩放状态 */
   useEffect(() => {
@@ -901,7 +936,13 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                       }}
                       onWaiting={() => setWaiting(true)}
                       onEnded={() => { const next = episodes.find((e) => e.ep_num === curEp + 1); if (next) pickEp(next.ep_num); }}
-                      onError={(m) => setErr(m)}
+                      onError={m => {
+                        if (promoted.current !== playKey) return setErr(m);
+                        // A prepared URL may expire before the first frame. Retry via the normal route once.
+                        promoted.current = "";
+                        setPlayUrls({});
+                        setRetry(n => n + 1);
+                      }}
                     />}
                   </div>
 
