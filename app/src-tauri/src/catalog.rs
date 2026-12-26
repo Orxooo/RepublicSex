@@ -1,6 +1,6 @@
 //! Public catalog pages supply sections and ranking order absent from the JSON feed.
 //! Return only structured fields to the WebView. Never render remote markup or send a session.
-use crate::{net, network_policy};
+use crate::{failover::AUTO_LINES, lines, net, network_policy};
 use dom_query::{Document, Selection};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -37,13 +37,50 @@ fn section_path(section: &str, page: u32) -> Result<String, String> {
     }
 }
 
+// Category shelves load together. Share one anonymous publication lookup, separate from the API line.
+static GUEST_SITES: tokio::sync::OnceCell<Vec<String>> = tokio::sync::OnceCell::const_new();
+
+async fn guest_sites() -> Result<&'static [String], String> {
+    let lookup = GUEST_SITES.get_or_try_init(|| async {
+        let published = lines::mirrors().await?;
+        let sites = published["items"].as_array().into_iter().flatten()
+            .filter_map(|item| net::normalize_base(item["url"].as_str()?))
+            .take(2).collect();
+        Ok::<_, String>(sites)
+    });
+    let sites = tokio::time::timeout(Duration::from_secs(5), lookup)
+        .await.map_err(|_| "目录镜像请求超时")??;
+    Ok(sites)
+}
+
 async fn page_html(origin: &str, path: &str) -> Result<String, String> {
-    let response = net::get(&format!("{origin}{path}"), Duration::from_secs(10),
+    let response = net::get(&format!("{origin}{path}"), Duration::from_secs(4),
         Some("text/html"), Some(&format!("{origin}/"))).await?;
     if !response.status().is_success() {
         return Err(format!("HTTP {}", response.status()));
     }
     response.text().await.map_err(|e| net::err_text(&e.without_url()))
+}
+
+// A working JSON API may return a 404 or an unrelated 200 page for the HTML catalog.
+// Only retry the same validated path, and never send an account token or change the API line.
+async fn public_page<T>(origin: &str, path: &str, parse: impl Fn(&str) -> Result<T, String>) -> Result<T, String> {
+    let load = async |base: &str| parse(&page_html(base, path).await?);
+    if !AUTO_LINES.contains(&origin) {
+        return load(origin).await;
+    }
+    let error = match load(net::DEFAULT_BASE).await {
+        Ok(data) => return Ok(data),
+        Err(error) => error,
+    };
+    if let Ok(sites) = guest_sites().await {
+        for site in sites {
+            if let Ok(data) = load(site).await {
+                return Ok(data);
+            }
+        }
+    }
+    Err(error)
 }
 
 fn text(el: &Selection<'_>, selector: &str) -> String {
@@ -78,8 +115,12 @@ fn video_id(card: &Selection<'_>) -> Option<u64> {
 }
 
 fn page_count(list: &Selection<'_>) -> u32 {
-    list.select_single(".hg-pager__jump-input").attr("max")
-        .and_then(|x| x.parse().ok()).unwrap_or(1)
+    list.select_single(".hg-pager__jump").attr("data-pages")
+        .or_else(|| list.select_single(".hg-pager__jump-input").attr("max"))
+        .and_then(|x| x.parse().ok())
+        .or_else(|| list.select(".hg-pager__page").iter()
+            .filter_map(|p| p.text().trim().parse::<u32>().ok()).max())
+        .unwrap_or(1)
 }
 
 fn parse_list(html: &str, page: u32) -> Result<Value, String> {
@@ -122,38 +163,42 @@ fn parse_list(html: &str, page: u32) -> Result<Value, String> {
 
 pub async fn discover(origin: &str, section: &str, page: u32) -> Result<Value, String> {
     let path = section_path(section, page)?;
-    parse_list(&page_html(origin, &path).await?, page)
+    public_page(origin, &path, |html| parse_list(html, page)).await
 }
 
-fn parse_topics(html: &str) -> (Vec<Value>, u32) {
+fn parse_topics(html: &str) -> Result<(Vec<Value>, u32), String> {
     let doc = Document::from(html);
     let list = doc.select_single(".hg-list-page");
-    let topics = list.select(".hg-topic-grid a.hg-topic-card").iter().filter_map(|card| {
+    let topics: Vec<Value> = list.select(".hg-topic-grid a.hg-topic-card").iter().filter_map(|card| {
         let href = card.attr("href")?;
         let slug = href.strip_prefix("/topics/")?.trim_end_matches('/');
         let title = text(&card, ".hg-topic-card__title");
         if !valid_slug(slug) || title.is_empty() { return None; }
         Some(json!({"slug":slug,"title":title,"cover":cover(&card)}))
     }).collect();
-    (topics, page_count(&list))
+    if topics.is_empty() { return Err("未能读取专题".into()); }
+    Ok((topics, page_count(&list)))
 }
 
 async fn topics(origin: &str) -> Result<Vec<Value>, String> {
-    let (mut items, pages) = parse_topics(&page_html(origin, "/topics/").await?);
+    let (mut items, pages) = public_page(origin, "/topics/", parse_topics).await?;
     for p in 2..=pages {
-        let Ok(html) = page_html(origin, &format!("/topics/page/{p}/")).await else { break };
-        let (more, _) = parse_topics(&html);
+        let path = format!("/topics/page/{p}/");
+        let Ok((more, _)) = public_page(origin, &path, parse_topics).await else { break };
         items.extend(more);
     }
     Ok(items)
 }
 
 pub async fn discovery(origin: &str) -> Result<Value, String> {
-    let (home, topics) = tokio::join!(page_html(origin, "/"), topics(origin));
-    let tags = home.map(|html| {
-        let doc = Document::from(html.as_str());
-        labels(&doc.select("body"), ".hg-tagrow__item")
-    }).unwrap_or_default();
+    let tags = public_page(origin, "/", |html| {
+        let doc = Document::from(html);
+        let tags = labels(&doc.select("body"), ".hg-tagrow__item");
+        if tags.is_empty() { return Err("未能读取题材".into()); }
+        Ok(tags)
+    });
+    let (tags, topics) = tokio::join!(tags, topics(origin));
+    let tags = tags.unwrap_or_default();
     let topics = topics.unwrap_or_default();
     if tags.is_empty() && topics.is_empty() {
         return Err("未能读取题材和专题，请稍后刷新".into());
@@ -186,7 +231,7 @@ fn parse_hot(html: &str) -> Result<Value, String> {
 }
 
 pub async fn hot_rank(origin: &str) -> Result<Value, String> {
-    parse_hot(&page_html(origin, "/ranks/hot/").await?)
+    public_page(origin, "/ranks/hot/", parse_hot).await
 }
 
 #[cfg(test)]
@@ -229,6 +274,17 @@ mod tests {
     }
 
     #[test]
+    fn pagination_supports_current_catalog_and_topic_markup() {
+        let html = r#"<div class="hg-pager__jump" data-pages="81"></div>
+            <input class="hg-pager__jump-input" value="1">"#;
+        assert_eq!(page_count(&Document::from(html).select("body")), 81);
+        let html = r#"<span class="hg-pager__page is-active">1</span>
+            <a class="hg-pager__page" href="/topics/page/2/">2</a>"#;
+        assert_eq!(page_count(&Document::from(html).select("body")), 2);
+        assert!(parse_topics("<html><body>unrelated</body></html>").is_err());
+    }
+
+    #[test]
     fn hot_ranks_follow_page_order_and_handle_compact_heat_values() {
         let html = r#"<section class="hg-rank-page--hot">
         <div class="hg-rank-item"><a href="/video/77/" class="hg-rank-item__title">A</a>
@@ -257,9 +313,29 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "Reads public catalog and rank pages on the default line"]
+    #[ignore = "Reads the published guest catalog without changing the selected line"]
+    async fn live_catalog_on_guest() {
+        let previous = net::base();
+        let origin = &guest_sites().await.unwrap()[0];
+        let (data, list, rank) = tokio::join!(
+            discovery(origin), discover(origin, "newest", 1), hot_rank(origin)
+        );
+        let data = data.unwrap();
+        let list = list.unwrap();
+        let rank = rank.unwrap();
+        let tags = data["tags"].as_array().unwrap().len();
+        let topics = data["topics"].as_array().unwrap().len();
+        let ranks = rank["items"].as_array().unwrap().len();
+        println!("guest: tags={tags} topics={topics} ranks={ranks} paging={}", list["pagination"]);
+        assert!(tags > 0 && topics > 0 && ranks > 0);
+        assert!(list["pagination"]["pages"].as_u64().unwrap() > 1);
+        assert_eq!(net::base(), previous);
+    }
+
+    #[tokio::test]
+    #[ignore = "Reads the public catalog with a built-in JSON backup selected"]
     async fn live_catalog() {
-        let origin = net::DEFAULT_BASE;
+        let origin = AUTO_LINES[2];
         let (meta, ranks, first, next, originals) = tokio::join!(
             discovery(origin), hot_rank(origin), discover(origin, "newest", 1),
             discover(origin, "newest", 2), discover(origin, "original", 1)

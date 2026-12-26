@@ -35,7 +35,7 @@ pub fn fallback() -> Value {
         .collect::<Vec<_>>())
 }
 
-/// 拉地址发布页 → 解析 publish.js → 拼出镜像地址。只在用户点开「线路」时调用。
+/// 拉地址发布页 → 解析 publish.js → 拼出镜像地址。供「线路」面板和公开目录的匿名回退使用。
 pub async fn mirrors() -> Result<Value, String> {
     let html = get_text(PUBLISH_PAGE).await?;
     let js_rel = script_src(&html).unwrap_or_else(|| "publish.js".to_string());
