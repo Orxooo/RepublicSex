@@ -4,8 +4,8 @@
 //!
 //! # 代理（用户反馈「浏览器能开、HGhub 打不开」的根因就在这里）
 //!
-//! 客户端的流量**全部**走本文件的 reqwest，跟 WebView2 无关，所以它既不共享
-//! 浏览器的代理设置，也不共享浏览器的证书库：
+//! 本文件中的业务和媒体请求使用 reqwest。固定线路的账号操作在独立的
+//! 系统 WebView 里使用官网的请求流程，详见 account_web.rs。
 //!
 //! * reqwest 只有开了 `system-proxy` feature 才会读 Windows 系统代理
 //!   （`HKCU\...\Internet Settings` 的 `ProxyEnable`/`ProxyServer`/`ProxyOverride`）。
@@ -287,6 +287,16 @@ async fn get_with_headers(
     })
     .await
     .map_err(|_| "请求超时".to_string())?
+}
+
+// WebKit can reject a certificate before any page script can report the failure.
+// Check only the selected fixed origin, without a password, cookies or redirects.
+#[cfg(any(target_os = "ios", target_os = "macos", target_os = "windows"))]
+pub(crate) async fn account_certificate_rejected(origin: &str) -> bool {
+    if !trusted_auth_origin(origin) { return false; }
+    let Ok((target, client)) = client_for(origin).await else { return false };
+    client.head(target).timeout(Duration::from_secs(5)).send().await
+        .is_err_and(|e| invalid_certificate(&err_text(&e)))
 }
 
 /// Playback credentials are bound to the selected origin; do not follow redirects.

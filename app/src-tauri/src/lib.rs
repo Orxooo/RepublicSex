@@ -1,3 +1,5 @@
+#[cfg(any(target_os = "ios", target_os = "macos", target_os = "windows"))]
+mod account_web;
 mod api;
 mod catalog;
 mod failover;

@@ -184,7 +184,7 @@ impl Api {
             .session
             .token(&origin)
             .ok_or_else(|| "请先登录".to_string())?;
-        edge(&origin, method, path, body, Some(&token)).await
+        account_request(self, &origin, method, path, body, Some(&token)).await
     }
 }
 
@@ -393,14 +393,39 @@ fn login_token(data: &Value) -> Option<&str> {
     data.get("token")?.as_str().map(str::trim).filter(|value| !value.is_empty())
 }
 
-async fn password_login(origin: &str, username: &str, password: &str) -> Result<Value, String> {
-    edge(
-        origin,
-        "POST",
-        "/api/account/loginByPassword",
-        Some(json!({ "username": username, "password": password })),
-        None,
-    ).await
+fn public_profile(mut user: Value) -> Value {
+    if let Some(fields) = user.as_object_mut() {
+        for field in ["token", "access_token", "refresh_token", "_USER_TOKEN_", "password"] {
+            fields.remove(field);
+        }
+    }
+    user
+}
+
+async fn account_request(
+    state: &Api, origin: &str, method: &str, path: &str,
+    body: Option<Value>, token: Option<&str>,
+) -> Result<Value, String> {
+    if base() != origin {
+        return Err("线路已变化，请重新登录".into());
+    }
+    #[cfg(any(target_os = "ios", target_os = "macos", target_os = "windows"))]
+    if crate::net::trusted_auth_origin(origin) {
+        let app = state.app.read().ok().and_then(|handle| handle.clone())
+            .ok_or("登录服务尚未就绪")?;
+        let account = if token.is_some() {
+            Some(state.session.user(origin).get("id").cloned().ok_or("请先登录")?)
+        } else {
+            None
+        };
+        return crate::account_web::submit(&app, origin, method, path, body, account).await;
+    }
+    edge(origin, method, path, body, token).await
+}
+
+async fn password_login(state: &Api, origin: &str, username: &str, password: &str) -> Result<Value, String> {
+    account_request(state, origin, "POST", "/api/account/loginByPassword",
+        Some(json!({ "username": username, "password": password })), None).await
 }
 
 // Registration can succeed without issuing a session. Start a password login
@@ -420,7 +445,7 @@ async fn sign_in(
         _ => login.await?,
     };
     check_line()?;
-    let token = login_token(&data).ok_or("登录未完成，请稍后重试")?;
+    let token = login_token(&data).ok_or("账号服务没有返回登录凭据，请检查当前线路")?;
     let has_id = |user: &Value| user.get("id").is_some_and(|id| !id.is_null());
     let user = match data.get("user") {
         Some(user) if has_id(user) => user.clone(),
@@ -430,6 +455,7 @@ async fn sign_in(
     if !has_id(&user) {
         return Err("未获取到账号资料，请重新登录".into());
     }
+    let user = public_profile(user);
     state.session.set(origin, token.to_owned(), user.clone());
     state.clear_home();
     Ok(json!({ "user": user }))
@@ -442,7 +468,7 @@ pub async fn api_login(
     password: String,
 ) -> Result<Value, String> {
     let origin = base();
-    sign_in(&state, &origin, None, password_login(&origin, &username, &password)).await
+    sign_in(&state, &origin, None, password_login(&state, &origin, &username, &password)).await
 }
 
 #[tauri::command]
@@ -461,15 +487,8 @@ pub async fn api_register(
     if !email.trim().is_empty() {
         body["email"] = json!(email);
     }
-    let data = edge(
-        &origin,
-        "POST",
-        "/api/account/registerByPassword",
-        Some(body),
-        None,
-    )
-    .await?;
-    let login = password_login(&origin, &username, &password);
+    let data = account_request(&state, &origin, "POST", "/api/account/registerByPassword", Some(body), None).await?;
+    let login = password_login(&state, &origin, &username, &password);
     // Registration already succeeded. Retrying the form must never register twice.
     Ok(sign_in(&state, &origin, Some(data), login).await
         .unwrap_or_else(|_| json!({ "user": null, "login_required": true })))
@@ -479,14 +498,10 @@ pub async fn api_register(
 pub async fn api_logout(state: State<'_, Api>) -> Result<Value, String> {
     let origin = base();
     let token = state.session.token(&origin);
-    let _ = edge(
-        &origin,
-        "POST",
-        "/api/account/logout",
-        None,
-        token.as_deref(),
-    )
-    .await;
+    if token.is_some() {
+        let _ = account_request(&state, &origin, "POST", "/api/account/logout",
+            Some(json!({})), token.as_deref()).await;
+    }
     state.session.clear();
     state.clear_home();
     Ok(json!({ "ok": true }))
@@ -496,11 +511,12 @@ pub async fn api_logout(state: State<'_, Api>) -> Result<Value, String> {
 pub async fn api_me(state: State<'_, Api>) -> Result<Value, String> {
     let origin = base();
     let token = state.session.token(&origin);
-    let me = edge(&origin, "GET", "/api/account/me", None, token.as_deref()).await?;
-    if base() != origin {
+    let me = public_profile(account_request(&state, &origin, "GET", "/api/account/me",
+        None, Some(token.as_deref().ok_or("请先登录")?)).await?);
+    if base() != origin || token != state.session.token(&origin) {
         return Err("读取账号期间线路已变化".into());
     }
-    if let Some(token) = state.session.token(&origin) {
+    if let Some(token) = token {
         state.session.set(&origin, token, me.clone());
     }
     Ok(me)
@@ -770,7 +786,7 @@ mod tests {
             assert_eq!(state.session.token(&origin).as_deref(), Some("fixture"));
         }
         let state = super::Api::new();
-        let registered = json!({"token":"direct","user":{"id":9}});
+        let registered = json!({"token":"direct","user":{"id":9,"access_token":"fixture","token":"fixture"}});
         let unused = async { panic!("registration already provided a session") };
         let result = super::sign_in(&state, &origin, Some(registered), unused).await.unwrap();
         assert_eq!(result, json!({"user":{"id":9}}));
