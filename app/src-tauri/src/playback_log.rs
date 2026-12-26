@@ -188,10 +188,11 @@ pub fn bind(dir: &Path) {
     }
 }
 
-pub fn record(event: &str, data: Value) {
+pub fn record(event: &str, data: impl FnOnce() -> Value) {
     if !enabled() {
         return;
     }
+    let data = data();
     if let Ok(mut log) = LOG.lock() {
         if log.enabled {
             if let Err(e) = log.append(event, data, MAX_FILE) {
@@ -273,7 +274,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         bind(&dir);
         assert!(!playback_log_status().unwrap().enabled);
-        record("test.off", json!({"n": 1}));
+        record("test.off", || panic!("disabled diagnostics evaluated the event"));
         assert!(!dir.join("playback.log").exists());
         playback_log_set(true).unwrap();
         playback_log_write(vec![Entry {
@@ -288,7 +289,7 @@ mod tests {
             data: json!({"seek": 2}),
         }])
         .unwrap();
-        record("test.off", json!({"n": 2}));
+        record("test.off", || json!({"n": 2}));
         assert_eq!(fs::metadata(dir.join("playback.log")).unwrap().len(), size);
         let text = playback_log_read().unwrap();
         assert!(text.contains("web.seek.request"));

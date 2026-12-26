@@ -95,14 +95,14 @@ pub fn run() {
                 let range = request.headers().get("Range").and_then(|v| v.to_str().ok())
                     .filter(|v| v.len() <= 100 && v.bytes().all(|b| b.is_ascii_digit() || b"bytes=,- ".contains(&b)));
                 let origin_kind = match request_origin.as_deref() { None => "missing", Some("null") => "null", Some(origin) if allowed_frontend_origin(origin) => "app", _ => "other" };
-                playback_log::record("protocol.request", serde_json::json!({"resource": resource, "route": route, "method": request.method().as_str(), "range": range, "origin_kind": origin_kind}));
+                playback_log::record("protocol.request", || serde_json::json!({"resource": resource, "route": route, "method": request.method().as_str(), "range": range, "origin_kind": origin_kind}));
             }
             if network_policy::strict_security()
                 && request_origin
                     .as_deref()
                     .is_some_and(|origin| !allowed_frontend_origin(origin))
             {
-                playback_log::record("security.origin_denied", serde_json::json!({"origin_null": request_origin.as_deref() == Some("null")}));
+                playback_log::record("security.origin_denied", || serde_json::json!({"origin_null": request_origin.as_deref() == Some("null")}));
                 responder.respond(
                     tauri::http::Response::builder()
                         .status(403)

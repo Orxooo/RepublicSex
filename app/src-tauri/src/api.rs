@@ -40,27 +40,45 @@ impl Api {
 
     async fn read_on(&self, origin: &str, request: &ReadRequest<'_>, quick: bool) -> Result<Value, String> {
         let token = self.session.token(origin);
-        match request {
-            ReadRequest::Edge(path) if quick => {
-                crate::net::edge_once(origin, "GET", path, None, token.as_deref()).await
+        let address = matches!(request, ReadRequest::Playback { .. });
+        let limit = if address && token.is_none() && crate::failover::guest_with_backup(origin) {
+            // A mirror may serve the feed but hang on the playback endpoint.
+            // Bound each attempt without issuing concurrent playback POSTs.
+            Duration::from_secs(5)
+        } else if quick {
+            Duration::from_secs(8)
+        } else {
+            Duration::from_secs(20)
+        };
+
+        let started = std::time::Instant::now();
+        let result = tokio::time::timeout(limit, async {
+            match request {
+                ReadRequest::Edge(path) if quick => {
+                    crate::net::edge_once(origin, "GET", path, None, token.as_deref()).await
+                }
+                ReadRequest::Edge(path) => edge(origin, "GET", path, None, token.as_deref()).await,
+                ReadRequest::Playback { id, ep } => {
+                    crate::playback::episode(origin, *id, *ep, token.as_deref()).await
+                }
             }
-            ReadRequest::Edge(path) => edge(origin, "GET", path, None, token.as_deref()).await,
-            ReadRequest::Playback { id, ep } => {
-                crate::playback::episode(origin, *id, *ep, token.as_deref()).await
-            }
+        }).await.unwrap_or_else(|_| Err("请求超时".into()));
+        if address {
+            crate::playback_log::record("playback.address", || json!({
+                "elapsed_ms": started.elapsed().as_millis(),
+                "ok": result.is_ok(),
+                "error_kind": result.as_ref().err().map(|e| crate::playback_log::error_kind(e)),
+            }));
         }
+        result
     }
 
     async fn read(&self, request: ReadRequest<'_>) -> Result<Value, String> {
         let origin = base();
-        let error = match tokio::time::timeout(
-            Duration::from_secs(20),
-            self.read_on(&origin, &request, false),
-        ).await {
-            Ok(Ok(value)) => return Ok(value),
-            Ok(Err(error)) if crate::failover::line_failure(&error) => error,
-            Ok(Err(error)) => return Err(error),
-            Err(_) => "请求超时".to_string(),
+        let error = match self.read_on(&origin, &request, false).await {
+            Ok(value) => return Ok(value),
+            Err(error) if crate::failover::line_failure(&error) => error,
+            Err(error) => return Err(error),
         };
 
         let _guard = self.failover_lock.lock().await;
@@ -70,10 +88,24 @@ impl Api {
         }
 
         let operation = &request;
+        // The feed already uses the health endpoint. Avoid a second TLS handshake
+        // there when the first one rejected the server certificate.
+        let feed_tls_failure = matches!(operation, ReadRequest::Edge(path) if path.starts_with("/api/videos?"))
+            && crate::net::invalid_certificate(&error);
+        let guest_address_timeout = matches!(operation, ReadRequest::Playback { .. })
+            && crate::failover::guest_with_backup(&origin)
+            && self.session.token(&origin).is_none()
+            && error == "请求超时";
+        let guest_first_page = matches!(operation, ReadRequest::Edge(path) if path.starts_with("/api/videos?page=1&"))
+            && self.session.token(&origin).is_none();
         let (next, value) = crate::failover::recover(
             &origin,
             error,
+            guest_first_page.then_some(Duration::from_secs(2)),
             |candidate| async move {
+                if feed_tls_failure || guest_address_timeout {
+                    return false;
+                }
                 match tokio::time::timeout(
                     Duration::from_secs(8),
                     crate::net::edge_once(&candidate, "GET", "/api/videos?page=1&size=1", None, None),
@@ -83,11 +115,7 @@ impl Api {
                     Err(_) => false,
                 }
             },
-            |candidate| async move {
-                tokio::time::timeout(Duration::from_secs(8), self.read_on(&candidate, operation, true))
-                    .await
-                    .map_err(|_| "请求超时".to_string())?
-            },
+            |candidate| async move { self.read_on(&candidate, operation, true).await },
         ).await?;
 
         if !crate::net::set_automatic_base(&origin, &next) {
@@ -305,9 +333,10 @@ pub async fn app_boot(state: State<'_, Api>) -> Result<Value, String> {
 pub async fn security_set(strict: bool) -> Result<bool, String> {
     crate::network_policy::set_strict_security(strict)?;
     crate::net::refresh_client();
+    crate::media::clear_caches();
     crate::playback_log::record(
         "security.mode_changed",
-        json!({"strict": crate::network_policy::strict_security()}),
+        || json!({"strict": crate::network_policy::strict_security()}),
     );
     Ok(crate::network_policy::strict_security())
 }

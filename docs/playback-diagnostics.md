@@ -34,11 +34,11 @@ macOS 可在 `~/Library/Application Support/com.hghub.huangguo/` 找到当前的
 
 ### 下载耗时和缓冲耗时
 
-根据 `resource` 关联 `proxy.begin`、`proxy.end` 和 `network.end`。相同资源可能多次请求，用 `request` 与 `attempt` 区分每次尝试。Rust 媒体请求等待响应头或读取后续数据时，连续 10 秒没有进展会超时。整个请求连同重试和重定向最多等待 20 秒。
+根据 `resource` 关联 `proxy.begin`、`proxy.end` 和 `network.end`。相同资源可能多次请求，用 `request` 与 `attempt` 区分每次尝试。Rust 请求媒体时，等待响应头或后续数据的空闲超时为 10 秒。首次读取 HLS 清单正文时，若连续 3 秒未收到新数据，会丢弃不完整的清单并重试，后续尝试恢复 10 秒的空闲超时。整个请求连同重试和重定向最多等待 20 秒。
 
 Rust 接收完整分片后再返回给播放器。分析上游响应头等待与下载时间时，请比较 `network.end` 中的 `headers_ms` 和 `elapsed_ms`。分析分片入缓冲的时间时，比较 `web.hlsFragLoaded` 与 `web.hlsFragBuffered`。尚无有效计时的字段会记录为 `null`。
 
-`api.begin` 和 `api.end` 只覆盖通过业务请求封装发出的调用。独立播放地址请求和公开目录页面另有请求路径，诊断时还需结合页面报错和媒体事件。
+`api.begin` 和 `api.end` 只覆盖通过业务请求封装发出的调用。播放地址请求单独记录为 `playback.address`，可按顺序查看每次尝试的耗时、是否成功和错误类型。结合 `web.source.load` 与 `proxy.end` 可区分播放地址等待和清单下载耗时。
 
 ## 用本地样片排查
 

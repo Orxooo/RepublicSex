@@ -352,18 +352,6 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     return () => observer.disconnect();
   }, [index, isDesktop, floating, fullscreen, theater]);
 
-  /* 拉详情（当前 + 邻接预取） */
-  useEffect(() => {
-    let alive = true;
-    const need = [videoIds[index], videoIds[index + 1], videoIds[index - 1]].filter(Boolean);
-    need.forEach((id) => {
-      if (details[id]) return;
-      api.video(id).then((d) => { if (alive) setDetails((m) => ({ ...m, [id]: d })); }).catch(() => {});
-    });
-    return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, videoIds, active]);
-
   /* 吃瓜帖子：直接拿帖子详情（含 video_url） */
   useEffect(() => {
     if (kind !== "post") return;
@@ -411,6 +399,19 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     }).catch(e => { if (alive) setErr((e as Error).message || "获取播放地址失败"); });
     return () => { alive = false; };
   }, [playKey, retry, kind, post?.video_url]);
+
+  // 先请求当前播放地址。相邻影片已有封面时，等切换过去再取详情。
+  useEffect(() => {
+    if (!active || kind !== "video") return;
+    let alive = true;
+    const need = [videoIds[index], videoIds[index + 1], videoIds[index - 1]].filter(Boolean);
+    need.forEach((id) => {
+      if (details[id] || (id !== curId && cards[id]?.cover)) return;
+      api.video(id).then((d) => { if (alive) setDetails((m) => ({ ...m, [id]: d })); }).catch(() => {});
+    });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, videoIds, active, kind, cards]);
 
   const nextEpisode = episodes.find(ep => ep.ep_num === curEp + 1)?.ep_num;
   const nearEnd = duration > 0 && time > 1 && duration - time <= 12;

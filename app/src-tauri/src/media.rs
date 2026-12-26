@@ -495,7 +495,7 @@ pub async fn handle(path: &str, query: &str, origin: &str) -> Response<Vec<u8>> 
     };
     crate::playback_log::record(
         "proxy.begin",
-        serde_json::json!({"route": route, "resource": crate::playback_log::resource_id(&target)}),
+        || serde_json::json!({"route": route, "resource": crate::playback_log::resource_id(&target)}),
     );
     let response = match path {
         "/img" => match load_image(&target).await {
@@ -523,7 +523,7 @@ pub async fn handle(path: &str, query: &str, origin: &str) -> Response<Vec<u8>> 
     };
     crate::playback_log::record(
         "proxy.end",
-        serde_json::json!({"route": route, "resource": crate::playback_log::resource_id(&target), "status": response.status().as_u16(), "bytes": response.body().len(), "elapsed_ms": started.elapsed().as_millis() as u64}),
+        || serde_json::json!({"route": route, "resource": crate::playback_log::resource_id(&target), "status": response.status().as_u16(), "bytes": response.body().len(), "elapsed_ms": started.elapsed().as_millis() as u64}),
     );
     response
 }

@@ -96,7 +96,7 @@ pub fn set_base(url: &str) -> Result<String, String> {
     if previous != next {
         crate::playback_log::record(
             "line.changed",
-            json!({
+            || json!({
                 "previous_host": url::Url::parse(&previous).ok().and_then(|u| u.host_str().map(str::to_owned)),
                 "line_host": url::Url::parse(&next).ok().and_then(|u| u.host_str().map(str::to_owned)),
             }),
@@ -115,7 +115,7 @@ pub(crate) fn set_automatic_base(expected: &str, next: &str) -> bool {
     drop(current);
     crate::playback_log::record(
         "line.automatic_changed",
-        json!({
+        || json!({
             "previous_host": url::Url::parse(expected).ok().and_then(|u| u.host_str().map(str::to_owned)),
             "line_host": url::Url::parse(next).ok().and_then(|u| u.host_str().map(str::to_owned)),
         }),
@@ -233,7 +233,7 @@ async fn get_with_headers(
 ) -> Result<reqwest::Response, String> {
     tokio::time::timeout(timeout, async {
         let policy_error = |phase: &str, error: String| {
-            crate::playback_log::record("network.target_failed", json!({"resource": crate::playback_log::resource_id(raw), "phase": phase, "error_kind": crate::playback_log::error_kind(&error)}));
+            crate::playback_log::record("network.target_failed", || json!({"resource": crate::playback_log::resource_id(raw), "phase": phase, "error_kind": crate::playback_log::error_kind(&error)}));
             error
         };
         let mut next = network_policy::parse_target(raw).map_err(|e| policy_error("parse", e))?;
@@ -241,7 +241,7 @@ async fn get_with_headers(
         for hop in 0..=5 {
             let resolving = Instant::now();
             let (target, http) = client_for(next.as_str()).await.map_err(|e| policy_error("dns_or_client", e))?;
-            crate::playback_log::record("network.target_ready", json!({"resource": crate::playback_log::resource_id(raw), "target_resource": crate::playback_log::resource_id(target.as_str()), "dns_or_client_ms": resolving.elapsed().as_millis() as u64, "hop": hop}));
+            crate::playback_log::record("network.target_ready", || json!({"resource": crate::playback_log::resource_id(raw), "target_resource": crate::playback_log::resource_id(target.as_str()), "dns_or_client_ms": resolving.elapsed().as_millis() as u64, "hop": hop}));
             let mut request = http.get(target.clone()).timeout(timeout);
             if let Some(value) = accept {
                 request = request.header("Accept", value);
@@ -267,7 +267,7 @@ async fn get_with_headers(
                 .and_then(|h| h.to_str().ok())
                 .ok_or("重定向缺少有效 Location")?;
             next = network_policy::redirect_target(&target, location).map_err(|e| policy_error("redirect", e))?;
-            crate::playback_log::record("network.redirect", json!({"resource": crate::playback_log::resource_id(raw), "from": crate::playback_log::resource_id(target.as_str()), "to": crate::playback_log::resource_id(next.as_str()), "status": response.status().as_u16(), "hop": hop + 1}));
+            crate::playback_log::record("network.redirect", || json!({"resource": crate::playback_log::resource_id(raw), "from": crate::playback_log::resource_id(target.as_str()), "to": crate::playback_log::resource_id(next.as_str()), "status": response.status().as_u16(), "hop": hop + 1}));
         }
         Err("重定向次数超过限制".into())
     })
@@ -427,8 +427,13 @@ pub async fn diagnose() -> Value {
     })
 }
 
+// Retrying a rejected certificate on the same connection route cannot fix it.
+pub(crate) fn invalid_certificate(error: &str) -> bool {
+    error.starts_with("error sending request") && error.contains("invalid peer certificate")
+}
+
 fn retryable_error(error: &str) -> bool {
-    if error == "401" {
+    if error == "401" || invalid_certificate(error) {
         return false;
     }
     if let Some(status) = error
@@ -602,7 +607,7 @@ async fn edge_request(
         let line_host = line_host.clone();
         async move {
             let started = Instant::now();
-            crate::playback_log::record("api.begin", json!({"request": request, "attempt": attempt, "operation": operation, "method": method, "line_host": line_host}));
+            crate::playback_log::record("api.begin", || json!({"request": request, "attempt": attempt, "operation": operation, "method": method, "line_host": line_host}));
             let mut status_code = None;
             let mut headers_ms = None;
             let mut target_host = line_host.clone();
@@ -652,7 +657,7 @@ async fn edge_request(
                 }
                 Err("重定向次数超过限制".into())
             }.await;
-            crate::playback_log::record("api.end", json!({
+            crate::playback_log::record("api.end", || json!({
                 "request": request, "attempt": attempt, "operation": operation, "method": method,
                 "line_host": line_host, "target_host": target_host, "status": status_code,
                 "headers_ms": headers_ms, "elapsed_ms": started.elapsed().as_millis() as u64,
@@ -685,8 +690,21 @@ async fn edge_request(
 const MEDIA_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
 const MEDIA_TOTAL_TIMEOUT: Duration = Duration::from_secs(20);
 
+fn body_idle_timeout(attempt: usize, url: &str, mime: Option<&str>) -> Duration {
+    // A stalled first playlist blocks every segment. Keep the normal allowance
+    // for subsequent attempts and for media bodies on slow connections.
+    let manifest = url.split(['?', '#']).next().is_some_and(|path| path.ends_with(".m3u8"))
+        || mime.is_some_and(|m| m.to_ascii_lowercase().contains("mpegurl"));
+    if attempt == 1 && manifest {
+        Duration::from_secs(3)
+    } else {
+        MEDIA_IDLE_TIMEOUT
+    }
+}
+
 async fn read_media_body(mut resp: reqwest::Response, idle: Duration) -> Result<Vec<u8>, String> {
-    let mut bytes = Vec::new();
+    let capacity = resp.content_length().unwrap_or(0).min(1024 * 1024) as usize;
+    let mut bytes = Vec::with_capacity(capacity);
     while let Some(chunk) = tokio::time::timeout(idle, resp.chunk())
         .await
         .map_err(|_| "媒体传输超时".to_string())?
@@ -708,7 +726,7 @@ pub(crate) async fn fetch_bytes_with_headers(
 ) -> Result<(Option<String>, Vec<u8>), String> {
     static NEXT_REQUEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let request = NEXT_REQUEST.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let resource = crate::playback_log::resource_id(url);
+    let resource = crate::playback_log::enabled().then(|| crate::playback_log::resource_id(url));
     let mut attempt = 0;
     let url = url.to_string();
     let referer = format!("{}/", base());
@@ -722,7 +740,7 @@ pub(crate) async fn fetch_bytes_with_headers(
         let headers = headers.cloned();
         async move {
             let started = Instant::now();
-            crate::playback_log::record("network.begin", json!({"request": request, "resource": resource, "attempt": attempt}));
+            crate::playback_log::record("network.begin", || json!({"request": request, "resource": resource, "attempt": attempt}));
             let mut status = None;
             let mut headers_ms = None;
             let result = async {
@@ -744,10 +762,11 @@ pub(crate) async fn fetch_bytes_with_headers(
                     .get(reqwest::header::CONTENT_TYPE)
                     .and_then(|v| v.to_str().ok())
                     .map(|s| s.to_string());
-                let bytes = read_media_body(resp, MEDIA_IDLE_TIMEOUT).await?;
+                let idle = body_idle_timeout(attempt, &url, ctype.as_deref());
+                let bytes = read_media_body(resp, idle).await?;
                 Ok((ctype, bytes))
             }.await;
-            crate::playback_log::record("network.end", json!({"request": request, "resource": resource, "attempt": attempt, "status": status, "headers_ms": headers_ms, "elapsed_ms": started.elapsed().as_millis() as u64, "bytes": result.as_ref().ok().map(|(_, bytes)| bytes.len()), "error_kind": result.as_ref().err().map(|e: &String| crate::playback_log::error_kind(e))}));
+            crate::playback_log::record("network.end", || json!({"request": request, "resource": resource, "attempt": attempt, "status": status, "headers_ms": headers_ms, "elapsed_ms": started.elapsed().as_millis() as u64, "bytes": result.as_ref().ok().map(|(_, bytes)| bytes.len()), "error_kind": result.as_ref().err().map(|e: &String| crate::playback_log::error_kind(e))}));
             result
         }
     });
@@ -796,6 +815,7 @@ mod tests {
         for error in [
             "HTTP 404 Not Found: <html>nginx</html>",
             "HTTP 403 Forbidden",
+            "error sending request ← client error (Connect) ← invalid peer certificate: certificate expired",
             "401",
             "禁止访问内网",
             "重定向次数超过限制",
@@ -826,6 +846,15 @@ mod tests {
             assert_eq!(value, 42);
             assert_eq!(calls.load(Ordering::SeqCst), 2);
         }
+    }
+
+    #[test]
+    fn only_initial_playlist_body_uses_shorter_idle_timeout() {
+        let first = body_idle_timeout(1, "https://example.org/live.m3u8?ticket=1", None);
+        assert!(first < MEDIA_IDLE_TIMEOUT);
+        assert_eq!(body_idle_timeout(1, "/live", Some("application/x-mpegURL")), first);
+        assert_eq!(body_idle_timeout(2, "/live.m3u8", None), MEDIA_IDLE_TIMEOUT);
+        assert_eq!(body_idle_timeout(1, "/part.ts?key=live.m3u8", None), MEDIA_IDLE_TIMEOUT);
     }
 
     #[test]
