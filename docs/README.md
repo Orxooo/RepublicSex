@@ -2,7 +2,7 @@
 
 | 你想做什么 | 从哪里开始 |
 | --- | --- |
-| 在 Mac 或 Windows 上运行源码、构建应用或执行测试 | [开发与测试](development.md) |
+| 构建 Mac、Windows 及未签名 iOS 版，运行本地测试 | [开发与测试](development.md) |
 | 查找卡顿、黑屏、切集或加载失败的原因 | [播放诊断](playback-diagnostics.md) |
 | 用本地样片手动复现点击、拖动和暂停问题 | [进度条复测](playback-seek.md) |
 | 了解会话保存、线路切换、严格安全模式和日志隐私 | [安全与本地数据](security.md) |

@@ -1,5 +1,4 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { api, hostOf, platform as envPlatform } from "./api";
 import { isStrictSecurity, setStrictSecurity as setHtmlStrictSecurity } from "./html";
@@ -145,7 +144,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loginOpen, setLoginOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [theater, setTheaterState] = useState(false);
-  const [fs, setFsState] = useState(false);
+  const [fs, setFs] = useState(false);
   const [clean, setCleanState] = useState(false);
   const [strictSecurity, setStrictSecurityState] = useState<boolean>(isStrictSecurity);
   const [cliRelaxed, setCliRelaxed] = useState(false);
@@ -212,12 +211,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [strictSecurityReady]);
 
-  const setTab = useCallback((t: Tab) => { setTabRaw(t); setStack([]); setCleanState(false); }, []);
+  const setTab = useCallback((t: Tab) => { setTabRaw(t); setStack([]); setFs(false); setCleanState(false); }, []);
   const push = useCallback((pg: PageInput) => {
+    setFs(false);
     setCleanState(false);
     setStack((s) => [...s, { ...pg, key: `p${++seq}` } as Page]);
   }, []);
   const pop = useCallback(() => {
+    setFs(false);
     setCleanState(false);
     setStack((s) => s.slice(0, -1));
   }, []);
@@ -279,16 +280,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTheaterState((prev) => (typeof v === "function" ? (v as (p: boolean) => boolean)(prev) : v));
   }, []);
 
-  const setFs = useCallback((v: boolean | ((prev: boolean) => boolean)) => {
-    setFsState((prev) => {
-      const next = typeof v === "function" ? (v as (p: boolean) => boolean)(prev) : v;
-      if (!next) {
-        invoke("set_orientation", { landscape: false }).catch(() => {});
-        try { screen.orientation?.unlock?.(); } catch { /* ignore */ }
-      }
-      return next;
-    });
-  }, []);
+  useEffect(() => {
+    if (envPlatform !== "android" || !fs) return;
+    return () => {
+      try { screen.orientation?.unlock?.(); } catch { /* unsupported by this WebView */ }
+    };
+  }, [fs]);
 
   const setClean = useCallback((v: boolean | ((prev: boolean) => boolean)) => {
     setCleanState((prev) => (typeof v === "function" ? (v as (p: boolean) => boolean)(prev) : v));

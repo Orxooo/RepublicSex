@@ -74,7 +74,7 @@ pnpm app:dev
 
 构建本地应用请执行 `pnpm app:build --bundles app`。默认输出到 `src-tauri/target/release/bundle/macos/RepublicSex.app`。
 
-Windows 和移动端的构建入口、工具要求和验证范围见[开发与测试](docs/development.md)。在浏览器里运行 `pnpm dev` 可以检查前端测试页，实际播放需要 Tauri 的原生接口。
+iOS 17.1 及以上版本可在 Mac 上运行 `pnpm ios:unsigned` 生成未签名 IPA，安装前需要自行签名。环境准备与各平台构建步骤见[开发与测试](docs/development.md)。在浏览器里运行 `pnpm dev` 可以检查前端测试页，实际播放需要 Tauri 的原生接口。
 
 ## 数据与反馈
 

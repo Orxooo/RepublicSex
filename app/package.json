@@ -1,6 +1,6 @@
 {
   "name": "republicsex",
-  "description": "A short drama player for macOS and Windows with a floating window, HLS playback and local watch history",
+  "description": "A short drama player for macOS, Windows and iOS with HLS playback and local watch history",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Orxooo/RepublicSex.git"
@@ -23,8 +23,10 @@
     "android:dev": "tauri android dev",
     "android:build": "tauri android build",
     "ios:init": "tauri ios init",
-    "ios:dev": "tauri ios dev",
-    "ios:build": "tauri ios build"
+    "ios:icons": "cp src-tauri/icons/ios/*.png src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/",
+    "ios:dev": "pnpm ios:icons && tauri ios dev",
+    "ios:build": "tauri ios build",
+    "ios:unsigned": "bash scripts/build-ios-unsigned.sh"
   },
   "dependencies": {
     "@phosphor-icons/react": "2.1.10",

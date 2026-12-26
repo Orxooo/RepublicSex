@@ -1,7 +1,7 @@
 [package]
 name = "republicsex"
 version = "0.0.2"
-description = "RepublicSex desktop short drama player"
+description = "RepublicSex short drama player"
 repository = "https://github.com/Orxooo/RepublicSex"
 authors = ["HGhub"]
 license = "PolyForm-Noncommercial-1.0.0"
@@ -45,6 +45,14 @@ base64 = "0.22"
 percent-encoding = "2"
 once_cell = "1"
 url = "2"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+objc2-ui-kit = { version = "0.3", default-features = false, features = [
+  "std", "block2", "UIOrientation", "UIResponder", "UIScene", "UIView",
+  "UIViewController", "UIWindow", "UIWindowScene", "UIWindowSceneGeometryPreferences",
+  "UIWindowSceneGeometryPreferencesIOS",
+] }
 
 # macOS 原生窗口圆角与标题栏布局。
 [target.'cfg(target_os = "macos")'.dependencies]

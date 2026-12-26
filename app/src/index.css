@@ -253,6 +253,41 @@ input[type="range"].hg-range::-webkit-slider-thumb { -webkit-appearance: none; w
   .win-search { width:98px; }
 }
 .plat-android, .plat-ios { --gutter:10px; }
+.plat-ios:not(.is-immersive) { padding-inline:env(safe-area-inset-left) env(safe-area-inset-right); }
+.plat-ios .hg-tabbar button { min-height:44px; align-content:center; }
+.plat-ios :is(input,textarea):not([type=range]) { font-size:16px; }
+.mobile-full-controls {
+  position:absolute; z-index:40; pointer-events:none;
+  inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.fs-landscape .mobile-full-controls {
+  inset:env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top);
+}
+:is(.fs-immersive,.fs-landscape):has(.mobile-full-controls)::after {
+  content:""; position:absolute; inset:auto 0 0; height:132px; z-index:20;
+  pointer-events:none; background:linear-gradient(transparent, #000a);
+}
+.mobile-full-controls > * { pointer-events:auto; }
+.mobile-full-controls button, .mobile-actions button { min-width:44px; min-height:44px; }
+.mobile-full-controls button { border-radius:14px; }
+.mobile.immersive .playback-unlock { right:calc(12px + env(safe-area-inset-right)); }
+.mobile-actions svg { filter:drop-shadow(0 1px 3px #0009); }
+.mobile-fit { top:min(calc(50% + 27vw + 14px), calc(100% - 162px)); white-space:nowrap; }
+.mobile-fit button { min-height:34px; }
+.mobile-caption { pointer-events:none; }
+.mobile-caption :is(button,.mobile-seek) { pointer-events:auto; }
+.mobile-caption p { padding-right:60px; }
+.mobile-caption button { min-height:28px; }
+@media (orientation:landscape), (max-height:650px) {
+  .mobile-actions { flex-direction:row; gap:4px; }
+  .mobile-fit { top:12px; }
+  .mobile-caption p { max-width:calc(100% - 180px); }
+}
+@media (max-width:580px) and (max-height:650px) {
+  .mobile-actions { gap:0; }
+  .mobile-fit { top:54px; }
+  .mobile-fit button { font-size:11px; }
+}
 :is(.plat-ios,.plat-android) .rs-home:not(.immersive) { padding-block:var(--sat) 10px; }
 :is(.plat-ios,.plat-android) .rs-picker { height:52px; gap:clamp(9px,3.5vw,20px); }
 :is(.plat-ios,.plat-android) .rs-picker button { font-size:15px; gap:4px; }

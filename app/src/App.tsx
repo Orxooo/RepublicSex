@@ -96,7 +96,7 @@ function AppBody() {
   }, [home, showingVideo]);
 
   return (
-    <div className={`absolute inset-0 flex flex-col win-root plat-${platform}`}
+    <div className={`absolute inset-0 flex flex-col win-root plat-${platform} ${immersive ? "is-immersive" : ""}`}
       style={isMobile ? { "--sat": "max(env(safe-area-inset-top), 10px)", "--sab": "max(env(safe-area-inset-bottom), 10px)" } as React.CSSProperties : undefined}>
       {!isMobile && <DesktopTitleBar />}
       <main ref={mainRef} className="relative flex-1 min-h-0 overflow-hidden win-main">

@@ -1,11 +1,21 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "build": {
-    "devUrl": null
+    "devUrl": null,
+    "beforeBuildCommand": "pnpm build && pnpm ios:icons"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "RepublicSex",
+        "backgroundColor": "#161519"
+      }
+    ]
   },
   "bundle": {
     "iOS": {
-      "minimumSystemVersion": "15.0"
+      "minimumSystemVersion": "17.1"
     }
   }
 }

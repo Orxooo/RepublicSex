@@ -6,7 +6,7 @@ import { usePlaybackActivity } from "../usePlaybackActivity";
 
 export type VideoHandle = {
   el: () => HTMLVideoElement | null;
-  play: () => void;
+  play: (automatic?: boolean) => void;
   pause: () => void;
   toggle: () => void;
   seek: (t: number, sourceOrAutoResume?: string | boolean) => void;
@@ -141,7 +141,7 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
 
   useImperativeHandle(ref, () => ({
     el: () => videoRef.current,
-    play: () => activity.play("handle"),
+    play: (automatic = false) => activity.play("handle", automatic),
     pause: () => activity.pause(),
     toggle: () => {
       const v = videoRef.current;
@@ -238,7 +238,7 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         if (activity.isActive()) hls.startLoad();
-        if (autoPlay) activity.play("manifest_autoplay", true);
+        if (autoPlay && !isIos) activity.play("manifest_autoplay", true);
       });
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         recoverCountRef.current = 0;
@@ -374,6 +374,10 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
           transform: hasTransform ? `translate3d(${panX}px, ${panY}px, 0) scale(${scale})` : "translateZ(0)",
           transformOrigin: "center center",
           transition: isGesturing ? "opacity .25s" : "opacity .25s, transform .2s cubic-bezier(.2,0,0,1)",
+        }}
+        onError={e => {
+          const message = activity.nativeError(e.currentTarget);
+          if (message) onError?.(message);
         }}
         onLoadedData={(e) => {
           const v = e.target as HTMLVideoElement;

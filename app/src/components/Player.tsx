@@ -96,7 +96,7 @@ export default function Player({
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         if (activity.isActive()) hls.startLoad();
-        if (autoPlay) activity.play("manifest_autoplay", true);
+        if (autoPlay && platform !== "ios") activity.play("manifest_autoplay", true);
       });
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         recoverCountRef.current = 0;
@@ -174,7 +174,11 @@ export default function Player({
     const el = wrapRef.current;
     if (!el) return;
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else el.requestFullscreen().catch(() => {});
+    else if (document.fullscreenEnabled) el.requestFullscreen().catch(() => {});
+    else {
+      const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+      if (video?.readyState) video.webkitEnterFullscreen?.();
+    }
   };
 
   const pct = duration > 0 ? (seek.time / duration) * 100 : 0;
@@ -194,6 +198,10 @@ export default function Player({
         onClick={toggle}
         onPlay={() => { if (activity.isActive()) { setPlaying(true); onTogglePlay?.(true); } }}
         onPause={() => { setPlaying(false); onTogglePlay?.(false); }}
+        onError={e => {
+          const message = activity.nativeError(e.currentTarget);
+          if (message) { setWaiting(false); setErrMsg(message); }
+        }}
         onWaiting={() => setWaiting(true)}
         onPlaying={() => { if (activity.isActive()) { setWaiting(false); setErrMsg(""); onPlaying?.(); } }}
         onSeeked={() => setWaiting(false)}
@@ -224,7 +232,7 @@ export default function Player({
       )}
 
       {controls && (
-        <div className="absolute inset-x-0 bottom-0 px-3 pb-2 pt-8 bg-gradient-to-t from-black/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="absolute inset-x-0 bottom-0 px-3 pb-2 pt-8 bg-gradient-to-t from-black/80 to-transparent [@media(hover:hover)]:opacity-0 group-hover:opacity-100 transition-opacity">
           <input aria-label="播放进度" type="range" {...seek.inputProps}
             className="hg-range w-full" style={{ ...seek.inputProps.style, "--fill": `${pct}%` } as React.CSSProperties} />
           <div className="flex items-center gap-3 mt-1 text-white">

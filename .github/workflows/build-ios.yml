@@ -40,40 +40,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Initialize the iOS project and supported orientations
-        shell: bash
-        run: |
-          pnpm tauri ios init --ci
-          while IFS= read -r -d '' plist; do
-            for key in UISupportedInterfaceOrientations UISupportedInterfaceOrientations~iphone UISupportedInterfaceOrientations~ipad; do
-              /usr/libexec/PlistBuddy -c "Delete :$key" "$plist" 2>/dev/null || true
-              /usr/libexec/PlistBuddy -c "Add :$key array" "$plist"
-              /usr/libexec/PlistBuddy -c "Add :${key}:0 string UIInterfaceOrientationPortrait" "$plist"
-              /usr/libexec/PlistBuddy -c "Add :${key}:1 string UIInterfaceOrientationLandscapeLeft" "$plist"
-              /usr/libexec/PlistBuddy -c "Add :${key}:2 string UIInterfaceOrientationLandscapeRight" "$plist"
-            done
-          done < <(find src-tauri/gen/apple -name Info.plist -print0)
-
-      - name: Package the unsigned iOS archive
-        shell: bash
-        run: |
-          version=$(node -p "require('./package.json').version")
-          pnpm tauri ios build --ci --no-sign --archive-only --features custom-protocol
-          app=$(find src-tauri/gen/apple -type d -path '*/Products/Applications/*.app' -print -quit)
-          test -n "$app" || { echo '::error::Missing archived iOS application'; exit 1; }
-          executable=$(plutil -extract CFBundleExecutable raw "$app/Info.plist")
-          test -s "$app/$executable"
-          if grep -aFq 'localhost:1420' "$app/$executable"; then
-            echo '::error::Development URL found in the iOS executable'
-            exit 1
-          fi
-          mkdir -p artifacts Payload
-          cp ../LICENSE src/licenses/phosphor-icons.txt artifacts/
-          ditto "$app" "Payload/$(basename "$app")"
-          zip -qry "artifacts/RepublicSex_${version}_ios_unsigned.ipa" Payload
+      - name: Build the unsigned iOS package
+        run: pnpm ios:unsigned
 
       - uses: actions/upload-artifact@v4
         with:
           name: RepublicSex-iOS-unsigned
-          path: app/artifacts/*
+          path: app/src-tauri/gen/apple/build/unsigned/*
           if-no-files-found: error

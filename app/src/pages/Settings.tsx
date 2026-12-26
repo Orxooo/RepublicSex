@@ -1,7 +1,7 @@
 import phosphorLicense from "../licenses/phosphor-icons.txt?raw";
 import { useEffect, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { api, APP_VERSION, hostOf, logLine, type UpdateInfo } from "../api";
+import { api, APP_VERSION, hostOf, isIos, logLine, type UpdateInfo } from "../api";
 import { useStore } from "../store";
 import { Modal, Toggle } from "../components/ui";
 import LinePicker from "../components/LinePicker";
@@ -216,7 +216,9 @@ export default function Settings({ onBack }: { onBack: () => void; wide: boolean
               <p className="text-sm text-mut">版本 {APP_VERSION}</p>
             </div>
           </div>
-          <p className="mt-5 text-sm text-on leading-relaxed">适用于 macOS 和 Windows x64 的第三方 HG 播放器，支持悬浮小窗、三段式播放栏和本地续播。基于 HGhub 开发，仅限非商业用途。</p>
+          <p className="mt-5 text-sm text-on leading-relaxed">{isIos
+            ? "适用于 iOS 的第三方 HG 播放器。上下滑动切换影片，双击播放或暂停，长按可加速播放。"
+            : "适用于 macOS 和 Windows x64 的第三方 HG 播放器，支持悬浮小窗、三段式播放栏和本地续播。"}基于 HGhub 开发，仅限非商业用途。</p>
           <div className="mt-3 divide-y divide-s4">
             {[
               ["版本下载与更新说明", "https://github.com/Orxooo/RepublicSex/releases/latest"],

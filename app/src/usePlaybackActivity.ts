@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import type Hls from "hls.js";
+import { isIos } from "./api";
 
 /** Keep asynchronous autoplay and error recovery subject to the latest page activity. */
 export function usePlaybackActivity(
@@ -10,7 +11,6 @@ export function usePlaybackActivity(
   const wanted = useRef(autoPlay);
   const mounted = useRef(true);
   const previous = useRef(active);
-  useLayoutEffect(() => { wanted.current = autoPlay; }, [src, autoPlay]);
 
   const play = useCallback((source: string, automatic = false) => {
     const v = videoRef.current;
@@ -28,6 +28,20 @@ export function usePlaybackActivity(
       if (!mounted.current || !latest.current.active) v.pause();
     }).catch(e => latest.current.trace("play.rejected", { source, error_name: e?.name }));
   }, []);
+
+  // Starting while the first A/V ranges are still being appended can make
+  // hls.js seek across the initial gap and freeze the iPhone playback clock.
+  useLayoutEffect(() => {
+    wanted.current = autoPlay;
+    const v = videoRef.current;
+    if (!isIos || !autoPlay || !v) return;
+    const start = () => {
+      if (hlsRef.current && v.paused) play("canplay_autoplay", true);
+    };
+    v.addEventListener("canplay", start, { once: true });
+    return () => v.removeEventListener("canplay", start);
+  }, [src, autoPlay, play]);
+
   const pause = useCallback((source = "handle") => {
     wanted.current = false;
     latest.current.trace("pause.request", { source });
@@ -66,5 +80,11 @@ export function usePlaybackActivity(
     v.addEventListener("playing", guard);
     return () => { mounted.current = false; v.removeEventListener("play", guard); v.removeEventListener("playing", guard); v.pause(); };
   }, []);
-  return { play, pause, isActive: () => mounted.current && latest.current.active };
+  const nativeError = (video: HTMLVideoElement) => {
+    if (!isIos || hlsRef.current || !video.error) return;
+    return video.error.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
+      ? "当前系统无法播放此视频格式" : "视频加载失败，请重试";
+  };
+
+  return { play, pause, nativeError, isActive: () => mounted.current && latest.current.active };
 }

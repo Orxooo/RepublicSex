@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { api, cover, fmt, fmtTime, isMobile } from "../api";
+import { api, cover, fmt, fmtTime, isAndroid, isIos, isMobile } from "../api";
 import type { Detail, Episode, Post, VideoCard } from "../types";
 import { useStore } from "../store";
 import { Avatar, Img, Sheet } from "./ui";
@@ -241,7 +241,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
       const tid = window.setTimeout(() => {
         const v = videoRef.current?.el();
         if (v && v.paused && !v.ended) {
-          videoRef.current?.play();
+          videoRef.current?.play(true);
         }
       }, delay);
       keepPlayingTimers.current.push(tid);
@@ -252,54 +252,43 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     keepPlayingTimers.current.forEach((id) => window.clearTimeout(id));
   }, []);
 
-  /* 监听手机屏幕横竖屏变化：物理横置手机时自动进入全屏，竖回时自动退出全屏 */
   useEffect(() => {
-    if (isDesktop) return undefined;
-    const onViewportChange = () => {
-      const isLand = window.innerWidth > window.innerHeight;
-      setVpLandscape((prev) => {
-        if (prev !== isLand && active) {
-          setFs(isLand);
-          keepPlayingThroughTransition();
-        }
-        return isLand;
-      });
+    if (isDesktop) return;
+    const orientation = window.matchMedia("(orientation: landscape)");
+    const onRotate = ({ matches }: MediaQueryListEvent) => {
+      setVpLandscape(matches);
+      if (!active) return;
+      keepPlayingThroughTransition();
+      setFs(matches);
     };
-    window.addEventListener("resize", onViewportChange);
-    window.addEventListener("orientationchange", onViewportChange);
-    return () => {
-      window.removeEventListener("resize", onViewportChange);
-      window.removeEventListener("orientationchange", onViewportChange);
-    };
+    orientation.addEventListener("change", onRotate);
+    return () => orientation.removeEventListener("change", onRotate);
   }, [isDesktop, active, setFs, keepPlayingThroughTransition]);
 
-  /* 进入 / 退出全屏：对横屏视频直接调用原生屏幕方向切换，让手机系统界面真正横过来 */
-  const enterFs = useCallback(() => {
+  const enterFs = () => {
     keepPlayingThroughTransition();
     setClean(false);
     setFs(true);
-    if (isLandscapeVideo) {
-      invoke("set_orientation", { landscape: true }).catch(() => {});
+    if (isAndroid && isLandscapeVideo) {
       try {
-        (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.("landscape")?.catch(() => {});
-      } catch { /* ignore */ }
+        (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.("landscape").catch(() => {});
+      } catch { /* unsupported by this WebView */ }
     }
-  }, [isLandscapeVideo, setClean, setFs, keepPlayingThroughTransition]);
+  };
 
-  const exitFs = useCallback(() => {
+  const exitFs = () => {
     keepPlayingThroughTransition();
     setClean(false);
     setFs(false);
-    invoke("set_orientation", { landscape: false }).catch(() => {});
-    try { screen.orientation?.unlock?.(); } catch { /* ignore */ }
-  }, [setClean, setFs, keepPlayingThroughTransition]);
+    if (isIos && (vpLandscape || isLandscapeVideo)) invoke("set_orientation", { landscape: false }).catch(() => {});
+  };
 
-  /* 全屏状态下若视频宽高刚加载出来且为横屏，自动补发一次横屏指令 */
+  // 隐藏页面的视频元数据可能延迟返回，只有当前页面可以请求旋转。
   useEffect(() => {
-    if (!isDesktop && fs && isLandscapeVideo) {
+    if (active && isIos && fs && isLandscapeVideo && !vpLandscape) {
       invoke("set_orientation", { landscape: true }).catch(() => {});
     }
-  }, [isDesktop, fs, isLandscapeVideo]);
+  }, [active, fs, isLandscapeVideo, vpLandscape]);
 
   /* 全屏切换或视口旋转后校准滚动容器 scrollTop：
      - 进入全屏时非当前项已隐藏，当前项位于顶部 scrollTop = 0；
@@ -325,7 +314,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
-  }, [fs, vpLandscape, index]);
+  }, [fs, clean, vpLandscape, index]);
 
   /* 滚动定位（全屏或缩放手势期间锁定索引，避免容器尺寸变化误触发翻页） */
   const onScroll = useCallback(() => {
@@ -731,10 +720,15 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
   };
 
   useEffect(() => {
-    if (!active || controlsLocked) onUp(undefined, true);
+    if (!active || controlsLocked || err) {
+      clearTapTimer();
+      lastTapRef.current.time = 0;
+      onUp(undefined, true);
+    }
+    if (!isDesktop && active && err) setClean(false);
     // Cancel pending gestures when the page is hidden or controls are locked.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, controlsLocked]);
+  }, [active, controlsLocked, err, setClean]);
 
   useEffect(() => () => {
     if (gesture.current?.timer) window.clearTimeout(gesture.current.timer);
@@ -887,7 +881,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
               key={vid}
               style={!isActive && fs ? { display: "none" } : undefined}
               className={`relative w-full h-full snap-start snap-always ${fs && isActive ? "" : "overflow-hidden"}`}>
-              {isActive && (playUrl || err) ? (
+              {isActive && (playUrl || err || (!isDesktop && fs)) ? (
                 <div className={rotated ? "fs-landscape" : (!isDesktop && fs ? "fs-immersive" : "absolute inset-0")}>
                   <div
                     className="absolute inset-0 overflow-hidden"
@@ -957,8 +951,8 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                     <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none"><div className="w-9 h-9 spinner" /></div>
                   )}
                   {err && (
-                    <div className="absolute inset-0 z-30 flex items-center justify-center">
-                      <div className="rounded-xl p-5 flex flex-col items-center gap-3 text-[13px] hg-ink-2" style={{ background: "rgba(0,0,0,.74)" }}>
+                    <div className="absolute inset-0 z-30 flex items-center justify-center pointer-events-none">
+                      <div className="pointer-events-auto rounded-xl p-5 flex flex-col items-center gap-3 text-[13px] hg-ink-2" style={{ background: "rgba(0,0,0,.74)" }}>
                         <span>视频暂时无法加载</span>
                         <span className="text-[10.5px] hg-ink-4 max-w-[240px] text-center break-all">{err}</span>
                         <button className="px-4 py-1.5 rounded-lg hg-chip-strong hg-link text-[12.5px] font-semibold pressable"
@@ -993,9 +987,13 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
 
                   {/* 移动端：沉浸全屏控制栏（清屏 clean 模式下隐藏，单击屏幕可呼出/隐藏） */}
                   {!isDesktop && fs && !clean && !controlsLocked && (
-                    <>
+                    <div className="mobile-full-controls">
                       <div className="absolute right-4 z-40 flex items-center gap-2"
-                        style={{ top: rotated || vpLandscape ? 14 : "calc(var(--sat, 0px) + 8px)" }}>
+                        style={{ top: rotated || vpLandscape ? 14 : 8 }}>
+                        <button onClick={() => setMuted(m => !m)} aria-label={muted ? "取消静音" : "静音"}
+                          className="hg-chip-strong rounded-lg backdrop-blur-md flex items-center justify-center pressable">
+                          {muted ? <IVolMute size={19} /> : <IVol size={19} />}
+                        </button>
                         <button onClick={lockControls} aria-label="锁定播放控制" title="锁定播放控制" aria-pressed={false}
                           className="hg-chip-strong w-9 h-9 rounded-lg backdrop-blur-md flex items-center justify-center pressable elev-1">
                           <ILockF size={17} />
@@ -1009,11 +1007,11 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                         <button
                           onClick={() => setZoom({ scale: 1, x: 0, y: 0, gesturing: false })}
                           className="hg-chip-strong absolute left-4 z-40 px-3 h-8 rounded-lg backdrop-blur-md text-[11.5px] font-semibold flex items-center gap-1 pressable elev-1"
-                          style={{ top: rotated || vpLandscape ? 14 : "calc(var(--sat, 0px) + 8px)" }}>
+                          style={{ top: rotated || vpLandscape ? 14 : 8 }}>
                           还原画面 ({zoom.scale.toFixed(1)}x)
                         </button>
                       )}
-                      <div className="absolute inset-x-0 z-30 px-4" style={{ bottom: rotated || vpLandscape ? 46 : "calc(var(--sab, 0px) + 52px)", height: 26 }}>
+                      <div className="absolute inset-x-0 bottom-14 z-30 h-7 px-4">
                         <div className="relative h-full" style={{ touchAction: "none" }}
                           onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp}>
                           <div className={`absolute inset-x-0 bottom-[10px] rounded-lg transition-all ${barPct !== null ? "h-[5px]" : "h-[3px]"}`}
@@ -1027,9 +1025,8 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                           )}
                         </div>
                       </div>
-                      <div className="absolute inset-x-0 z-40 flex items-center gap-3 px-4"
-                        style={{ bottom: rotated || vpLandscape ? 10 : "calc(var(--sab, 0px) + 10px)" }}>
-                        <button onClick={() => videoRef.current?.toggle()}
+                      <div className="absolute inset-x-0 bottom-2.5 z-40 flex items-center gap-3 px-4">
+                        <button onClick={() => videoRef.current?.toggle()} aria-label={paused ? "播放" : "暂停"}
                           className="hg-chip shrink-0 w-9 h-9 rounded-lg flex items-center justify-center pressable">
                           {paused ? <IPlayF size={18} /> : <IPauseF size={17} />}
                         </button>
@@ -1046,7 +1043,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                         </button>
                         <span className="shrink-0 text-[11.5px] hg-ink-4 tabular-nums">{fmtTime(duration)}</span>
                       </div>
-                    </>
+                    </div>
                   )}
                 </div>
               ) : (
@@ -1076,8 +1073,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
               {/* 竖屏下观看横屏视频：快捷「放大铺满 / 完整显示 / 全屏横屏」与双指缩放复位按钮 */}
               {isActive && !fs && !clean && !isDesktop && (isLandscapeVideo || zoom.scale > 1.05) && (
                 <div
-                  className="absolute left-1/2 -translate-x-1/2 z-20 flex items-center gap-2"
-                  style={{ top: "64%" }}>
+                  className="mobile-fit absolute left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
                   {isLandscapeVideo && (
                     <>
                       <button
@@ -1136,7 +1132,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
               {/* 右侧操作栏（移动端）：收藏 / 评论 / 全屏 / 分享
                   颜色写死不跟主题走：浅色主题下这些字必须仍是白色 */}
               {!fs && !clean && !isDesktop && (
-                <div className="absolute right-3 z-20 flex flex-col items-center gap-[16px]"
+                <div className="mobile-actions absolute right-3 z-20 flex flex-col items-center gap-[16px]"
                   style={{ bottom: `calc(var(--sab, 0px) + ${bottomInset + 92}px)` }}>
                   <button onClick={onFav} className="flex flex-col items-center gap-1 pressable" aria-pressed={isFav(curId)} aria-label="收藏">
                     {isFav(curId) ? <IStarF size={27} className="hg-gold" /> : <IStar size={27} className="hg-ink hg-ov-shadow" />}
@@ -1159,17 +1155,17 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
 
               {/* 移动端：标题 + 详情标签 + 进度线（清屏 clean 模式下隐藏） */}
               {!fs && !clean && !isDesktop && (
-                <div className="absolute inset-x-0 z-20" style={{ bottom: `calc(var(--sab, 0px) + ${bottomInset}px)` }}>
+                <div className="mobile-caption absolute inset-x-0 z-20" style={{ bottom: `calc(var(--sab, 0px) + ${bottomInset}px)` }}>
                   <div className="absolute inset-x-0 bottom-0 h-[190px] pointer-events-none"
                     style={{ background: "linear-gradient(0deg, rgba(0,0,0,.82) 0%, rgba(0,0,0,.42) 45%, transparent 100%)" }} />
                   <p className="relative px-4 pb-2 text-[14px] font-semibold leading-snug hg-ink hg-ov-shadow clamp-2">{meta.title}</p>
                   <div className="relative pt-1.5 pb-2">
                     <button onClick={() => setPanel("detail")}
-                      className="px-4 flex items-center gap-0.5 text-[10.5px] font-medium hg-ink hg-ov-shadow pressable">
+                      className="px-4 flex items-center gap-0.5 text-[12px] font-medium hg-ink hg-ov-shadow pressable">
                       详情 · 第 {curEp} 集<IChevR size={11} />
                     </button>
                     {isActive && (
-                      <div className="mx-4 mt-1.5 relative" style={{ height: 22, touchAction: "none" }}
+                      <div className="mobile-seek mx-4 mt-1.5 relative" style={{ height: 26, touchAction: "none" }}
                         onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp}>
                         <div className={`absolute inset-x-0 top-1/2 -translate-y-1/2 rounded-lg transition-all ${barPct !== null ? "h-[5px]" : "h-[2.5px]"}`}
                           style={{ background: "rgba(255,255,255,.3)" }}>
@@ -1229,20 +1225,20 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
         <>
           {/* 评论：移动端底部弹层（右侧操作栏「评论」入口） */}
           <Sheet open={panel === "comments"} onClose={() => setPanel(null)}>
-            <div className="flex flex-col" style={{ height: "72vh" }}>
+            <div className="flex flex-col min-h-0" style={{ height: "72vh" }}>
               <CommentsPanel videoId={curId} ep={curEp} total={meta.comment} kind={kind} onClose={() => setPanel(null)} />
             </div>
           </Sheet>
 
           {/* 吃瓜图文正文 */}
           <Sheet open={panel === "article"} onClose={() => setPanel(null)}>
-            <div className="flex flex-col" style={{ height: "78vh" }}>
+            <div className="flex flex-col min-h-0" style={{ height: "78vh" }}>
               <ArticlePanel title={meta.title} html={articleHtml} cover={meta.cover} hot={post?.hot} onClose={() => setPanel(null)} />
             </div>
           </Sheet>
 
           <Sheet open={panel === "detail" || panel === "episodes"} onClose={() => setPanel(null)}>
-            <div className="flex flex-col" style={{ height: "72vh" }}>
+            <div className="flex flex-col min-h-0" style={{ height: "72vh" }}>
               {/* 双栏抽屉：详情 / 选集 */}
               <div className="shrink-0 flex items-center gap-2 px-4 pb-2">
                 <div className="flex flex-1 bg-s3 rounded-(--r-ctl) p-1">
@@ -1310,7 +1306,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
         </>
       )}
       </div>
-      {!isDesktop && !fs && !clean && !controlsLocked && active && (
+      {!isDesktop && !fs && !clean && !controlsLocked && !panel && active && (
         <div className="absolute right-3 z-40 flex items-center gap-2" style={{ top: "calc(var(--sat, 0px) + 6px)" }}>
           <button onClick={() => setMuted(m => !m)} aria-label={muted ? "取消静音" : "静音"}
             className="hg-chip w-9 h-9 rounded-lg flex items-center justify-center pressable elev-1">

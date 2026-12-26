@@ -60,6 +60,8 @@ pnpm app:dev
 
 Run `pnpm app:build --bundles app` to create an ad hoc signed, unnotarized app at `src-tauri/target/release/bundle/macos/RepublicSex.app`. Use the Tauri development command for playback. The browser-only server lacks native media commands.
 
+For iOS 17.1 or later, install Xcode, XcodeGen, libimobiledevice and CocoaPods. Run `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` and `pnpm ios:unsigned` from `app/`. The IPA in `src-tauri/gen/apple/build/unsigned/` needs signing before installation.
+
 ## Privacy and contributions
 
 The app stores viewing progress, searches and preferences locally. Signing in saves the service session token in a plaintext file in the app data directory. Keep `session.json`, signed stream URLs, account details and unredacted logs out of public reports.

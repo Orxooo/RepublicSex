@@ -75,6 +75,21 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- --ignored net:
 
 如果本地样片正常而联网失败，先记录失败发生在目录、播放地址还是媒体传输阶段。真实结果会受到线路、内容是否仍可用和上游接口变动影响。其他标记为 `#[ignore]` 的测试可能需要专用代理、临时目录或有效的封面地址，运行前请查看对应测试说明。
 
-## 其他平台
+## 构建未签名的 iOS 版
 
-Android 和 iOS 的原生工程由 Tauri 在 `src-tauri/gen/` 生成。准备好对应平台的 SDK 和签名环境后，分别使用 `pnpm android:init` 或 `pnpm ios:init` 初始化，再运行 `pnpm android:dev` 或 `pnpm ios:dev`。构建脚本和依赖版本见 [package.json](../app/package.json)。手动构建任务见 [GitHub Actions 配置](../.github/workflows/)。
+在 Mac 上安装完整的 Xcode、Rust、Node.js 和 pnpm，准备好 XcodeGen、libimobiledevice 和 CocoaPods。完成前面的 `pnpm install --frozen-lockfile` 后，在 `app/` 目录执行以下命令。
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+pnpm ios:unsigned
+```
+
+[打包脚本](../app/scripts/build-ios-unsigned.sh) 首次运行时初始化 Xcode 工程，随后构建 ARM64 发行版。IPA、许可证和图标署名保存在 `src-tauri/gen/apple/build/unsigned/`。[iOS 构建工作流](../.github/workflows/build-ios.yml) 使用同一条命令。安装到 iPhone 或 iPad 前需要自行签名。
+
+最低系统版本为 iOS / iPadOS 17.1。iPhone 从 [WebKit 17.1](https://webkit.org/blog/14735/webkit-features-in-safari-17-1/) 开始提供播放器使用的 Managed Media Source。视频通过应用内的媒体代理加载，目录、选集和续播与桌面版共用代码。
+
+在现有模拟器上运行开发版可使用 `pnpm ios:dev`。验证时，首页上下滑动切换影片，双击暂停或继续，长按临时加速，拖动进度条定位。使用「横屏全屏」进入横屏后，确认可以退出并返回原剧集。在「我的」中重新打开观看记录，检查集数和进度。
+
+## Android
+
+在 `app/` 目录执行 `pnpm android:init` 生成工程，再运行 `pnpm android:dev`。构建脚本和依赖版本见 [package.json](../app/package.json)。手动构建任务见 [GitHub Actions 配置](../.github/workflows/)。
