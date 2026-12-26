@@ -37,6 +37,10 @@ fn section_path(section: &str, page: u32) -> Result<String, String> {
     }
 }
 
+// Published guest catalog hosts from publish.js on 2026-12-26. The directory
+// itself can time out on a connection where both catalog hosts are reachable.
+const CATALOG_MIRRORS: [&str; 2] = ["https://thu.urmzmurai.cc", "https://thu.neczdwfwj.cc"];
+
 // Category shelves load together. Share one anonymous publication lookup, separate from the API line.
 static GUEST_SITES: tokio::sync::OnceCell<Vec<String>> = tokio::sync::OnceCell::const_new();
 
@@ -45,6 +49,7 @@ async fn guest_sites() -> Result<&'static [String], String> {
         let published = lines::mirrors().await?;
         let sites = published["items"].as_array().into_iter().flatten()
             .filter_map(|item| net::normalize_base(item["url"].as_str()?))
+            .filter(|site| !CATALOG_MIRRORS.contains(&site.as_str()))
             .take(2).collect();
         Ok::<_, String>(sites)
     });
@@ -73,6 +78,11 @@ async fn public_page<T>(origin: &str, path: &str, parse: impl Fn(&str) -> Result
         Ok(data) => return Ok(data),
         Err(error) => error,
     };
+    for site in CATALOG_MIRRORS {
+        if let Ok(data) = load(site).await {
+            return Ok(data);
+        }
+    }
     if let Ok(sites) = guest_sites().await {
         for site in sites {
             if let Ok(data) = load(site).await {

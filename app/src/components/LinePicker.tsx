@@ -62,7 +62,7 @@ export default function LinePicker({ open, onClose }: { open: boolean; onClose: 
     }
   };
 
-  /* 镜像线路只在用户点开「线路」后才去拉，拉过一次就留在内存里，可手动刷新 */
+  /* 首次打开面板时加载可选线路，之后可手动刷新。 */
   useEffect(() => {
     if (!open) return;
     readState();
@@ -206,7 +206,7 @@ export default function LinePicker({ open, onClose }: { open: boolean; onClose: 
         )}
 
         <div className="text-[11px] text-dim leading-relaxed px-1 mt-4">
-          线路故障时自动尝试后续线路，重启后恢复手动选择。镜像和自定义线路需手动选择。
+          重启后恢复手动选择的播放线路。公开栏目加载失败时，应用可通过游客镜像读取栏目，播放线路保持不变。
         </div>
       </div>
     </div>
