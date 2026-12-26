@@ -48,7 +48,7 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   } catch (e) {
     const msg = typeof e === "string" ? e : "请求失败，请检查网络";
     // 落盘完整错误链（dns error / connection refused / 证书错误…），toast 只显示截断版
-    logLine(`[api] ${cmd} → ${msg}`);
+    if (cmd !== "api_register" && cmd !== "api_login") logLine(`[api] ${cmd} → ${msg}`);
     const status = /^HTTP (\d{3})\b/.exec(msg)?.[1];
     if (status) {
       throw new Error(`服务器请求失败（HTTP ${status}），请稍后重试或在设置中切换线路`);
@@ -86,7 +86,8 @@ export const api = {
   login: (username: string, password: string) =>
     call<{ user: User }>("api_login", { username, password }).then(resetPrepared),
   register: (username: string, password: string, email = "") =>
-    call<{ user: User }>("api_register", { username, password, email }).then(resetPrepared),
+    call<{ user: User } | { user: null; login_required: true }>("api_register", { username, password, email })
+      .then(result => result.user ? resetPrepared(result) : result),
   logout: () => call<{ ok: boolean }>("api_logout").then(resetPrepared),
   me: () => call<User>("api_me"),
 

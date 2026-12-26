@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { api, isMobile } from "../api";
-import type { User } from "../types";
 import { useStore } from "../store";
 import { Modal, Sheet } from "./ui";
 import { IClose, Logo } from "../icons";
@@ -23,10 +22,15 @@ export default function LoginModal() {
       const res = mode === "login"
         ? await api.login(username.trim(), password)
         : await api.register(username.trim(), password, email.trim());
-      setUser(res.user as User);
       setPassword("");
+      if (!res.user) {
+        setMode("login");
+        setErr("注册成功，自动登录未完成。请使用刚才的账号登录。");
+        return;
+      }
+      setUser(res.user);
       setLoginOpen(false);
-      toast(mode === "login" ? `欢迎回来，${(res.user as User)?.nickname || username}` : "注册成功", "ok");
+      toast(mode === "login" ? `欢迎回来，${res.user.nickname || username}` : "注册并登录成功", "ok");
     } catch (e) {
       setErr((e as Error).message || "操作失败");
     } finally {

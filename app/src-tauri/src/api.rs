@@ -389,6 +389,52 @@ pub async fn security_set(state: State<'_, Api>, strict: bool) -> Result<bool, S
     Ok(crate::network_policy::strict_security())
 }
 
+fn login_token(data: &Value) -> Option<&str> {
+    data.get("token")?.as_str().map(str::trim).filter(|value| !value.is_empty())
+}
+
+async fn password_login(origin: &str, username: &str, password: &str) -> Result<Value, String> {
+    edge(
+        origin,
+        "POST",
+        "/api/account/loginByPassword",
+        Some(json!({ "username": username, "password": password })),
+        None,
+    ).await
+}
+
+// Registration can succeed without issuing a session. Start a password login
+// only when needed, on the same line that received the registration.
+async fn sign_in(
+    state: &Api,
+    origin: &str,
+    registration: Option<Value>,
+    login: impl std::future::Future<Output = Result<Value, String>>,
+) -> Result<Value, String> {
+    let check_line = || {
+        if base() == origin { Ok(()) } else { Err("线路已变化，请重新登录".to_string()) }
+    };
+    check_line()?;
+    let data = match registration {
+        Some(data) if login_token(&data).is_some() => data,
+        _ => login.await?,
+    };
+    check_line()?;
+    let token = login_token(&data).ok_or("登录未完成，请稍后重试")?;
+    let has_id = |user: &Value| user.get("id").is_some_and(|id| !id.is_null());
+    let user = match data.get("user") {
+        Some(user) if has_id(user) => user.clone(),
+        _ => crate::net::edge_once(origin, "GET", "/api/account/me", None, Some(token)).await?,
+    };
+    check_line()?;
+    if !has_id(&user) {
+        return Err("未获取到账号资料，请重新登录".into());
+    }
+    state.session.set(origin, token.to_owned(), user.clone());
+    state.clear_home();
+    Ok(json!({ "user": user }))
+}
+
 #[tauri::command]
 pub async fn api_login(
     state: State<'_, Api>,
@@ -396,26 +442,7 @@ pub async fn api_login(
     password: String,
 ) -> Result<Value, String> {
     let origin = base();
-    let data = edge(
-        &origin,
-        "POST",
-        "/api/account/loginByPassword",
-        Some(json!({ "username": username, "password": password })),
-        None,
-    )
-    .await?;
-    let token = data
-        .get("token")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| "登录返回缺少 token".to_string())?
-        .to_string();
-    let user = data.get("user").cloned().unwrap_or(Value::Null);
-    if base() != origin {
-        return Err("登录期间线路已变化，请重新登录".into());
-    }
-    state.session.set(&origin, token, user.clone());
-    state.clear_home();
-    Ok(json!({ "user": user }))
+    sign_in(&state, &origin, None, password_login(&origin, &username, &password)).await
 }
 
 #[tauri::command]
@@ -442,18 +469,10 @@ pub async fn api_register(
         None,
     )
     .await?;
-    let token = data
-        .get("token")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| "注册返回缺少 token".to_string())?
-        .to_string();
-    let user = data.get("user").cloned().unwrap_or(Value::Null);
-    if base() != origin {
-        return Err("注册期间线路已变化，请重新登录".into());
-    }
-    state.session.set(&origin, token, user.clone());
-    state.clear_home();
-    Ok(json!({ "user": user }))
+    let login = password_login(&origin, &username, &password);
+    // Registration already succeeded. Retrying the form must never register twice.
+    Ok(sign_in(&state, &origin, Some(data), login).await
+        .unwrap_or_else(|_| json!({ "user": null, "login_required": true })))
 }
 
 #[tauri::command]
@@ -738,6 +757,40 @@ pub async fn api_post_comments(
 mod tests {
     use super::is_newer;
     use serde_json::Value;
+
+    #[tokio::test]
+    async fn registration_reuses_a_session_or_signs_in_once_without_returning_the_token() {
+        use serde_json::json;
+        let origin = crate::net::base();
+        for result in [Value::Null, json!({}), json!({"token":"  "}), json!({"token":null})] {
+            let state = super::Api::new();
+            let login = async { Ok(json!({"token":"fixture", "user":{"id":7}})) };
+            let reply = super::sign_in(&state, &origin, Some(result), login).await.unwrap();
+            assert_eq!(reply, json!({"user":{"id":7}}));
+            assert_eq!(state.session.token(&origin).as_deref(), Some("fixture"));
+        }
+        let state = super::Api::new();
+        let registered = json!({"token":"direct","user":{"id":9}});
+        let unused = async { panic!("registration already provided a session") };
+        let result = super::sign_in(&state, &origin, Some(registered), unused).await.unwrap();
+        assert_eq!(result, json!({"user":{"id":9}}));
+        assert_eq!(state.session.token(&origin).as_deref(), Some("direct"));
+    }
+
+    #[tokio::test]
+    async fn failed_login_or_changed_line_cannot_replace_a_session() {
+        use serde_json::json;
+        let origin = crate::net::base();
+        let state = super::Api::new();
+        state.session.set(&origin, "old".into(), json!({"id":2}));
+        for login in [Ok(json!({"token":"  "})), Err("login rejected".to_string())] {
+            assert!(super::sign_in(&state, &origin, Some(Value::Null), async { login }).await.is_err());
+        }
+        let unused = async { panic!("line changed before login") };
+        assert!(super::sign_in(&state, "https://other.invalid", Some(Value::Null), unused).await.is_err());
+        assert_eq!(state.session.user(&origin), json!({"id":2}));
+        assert_eq!(state.session.token(&origin).as_deref(), Some("old"));
+    }
 
     #[test]
     fn guest_feed_needs_video_ids_before_it_can_win() {

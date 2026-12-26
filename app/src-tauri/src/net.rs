@@ -695,6 +695,9 @@ async fn edge_request(
     .await?;
 
     if value.is_null() {
+        if path == "/api/account/registerByPassword" {
+            return Err("未收到注册确认，请先尝试登录，避免重复注册".into());
+        }
         return Ok(Value::Null);
     }
 
