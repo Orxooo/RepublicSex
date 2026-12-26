@@ -14,14 +14,14 @@ import { createServer as createViteServer } from "vite";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { values: args } = parseArgs({ options: {
   "media-dir": { type: "string" }, output: { type: "string" }, "browser-executable": { type: "string" },
-  scenarios: { type: "string", default: "seek,legacy,stall,decode,lifecycle,mms" }, help: { type: "boolean" },
+  scenarios: { type: "string", default: "seek,legacy,stall,decode,lifecycle,mms,resume" }, help: { type: "boolean" },
 } });
 if (args.help) {
-  console.log("pnpm test:playback [--media-dir DIR] [--output NEW_DIR] [--browser-executable PATH] [--scenarios seek,legacy,stall,decode,lifecycle,mms]");
+  console.log("pnpm test:playback [--media-dir DIR] [--output NEW_DIR] [--browser-executable PATH] [--scenarios seek,legacy,stall,decode,lifecycle,mms,resume]");
   process.exit(0);
 }
 const scenarios = args.scenarios.split(",");
-assert(scenarios.length && scenarios.every(s => ["seek", "legacy", "stall", "decode", "lifecycle", "mms"].includes(s)), "Unknown scenario");
+assert(scenarios.length && scenarios.every(s => ["seek", "legacy", "stall", "decode", "lifecycle", "mms", "resume"].includes(s)), "Unknown scenario");
 const output = resolve(args.output || join(root, "test-results", "playback", new Date().toISOString().replace(/[:.]/g, "-")));
 await mkdir(dirname(output), { recursive: true });
 await mkdir(output); // Refuse to overwrite artifacts from an earlier run.
@@ -265,6 +265,30 @@ async function managedMediaCheck(page) {
   }
   return { simulated_mms: true, players };
 }
+async function resumeCheck(page) {
+  const target = 35.5;
+  await page.addInitScript(t => {
+    localStorage.setItem("hghub_app_v1", JSON.stringify({ history: [{ id: 991, ep: 1, t, dur: 90 }] }));
+  }, target);
+  await page.route("**/hls?*", async route => {
+    await page.evaluate(() => window.playerSeekFixture.setLogging(true));
+    await route.continue();
+  });
+  await loadPlayer(page);
+  await page.waitForFunction(t => {
+    const v = document.querySelector("video");
+    return v.currentTime > t + .3 && !v.paused && v.readyState >= 3;
+  }, target);
+  const events = await getLogs(page);
+  const playing = events.find(e => e.event === "media.playing")?.data;
+  assert(playing && Math.abs(playing.time - target) < .5, "Playback must begin at the saved time");
+  const first = events.find(e => e.event === "hlsFragLoading")?.data;
+  assert(first && first.start <= target && first.start + first.duration > target, "First fragment must contain the saved time");
+  const count = name => events.filter(e => e.event === name && e.data.fragment === first.fragment).length;
+  assert.equal(count("hlsFragLoading"), 1, "Resume should request the initial fragment once");
+  assert.equal(count("hlsFragBuffered"), 1, "Resume should append the initial fragment once");
+  return { target, playedAt: playing.time, fragment: first.fragment, loading: count("hlsFragLoading"), buffered: count("hlsFragBuffered") };
+}
 async function lifecyclePlayerCheck(page, legacy) {
   let release, held, holdDeadline;
   const gate = new Promise(done => { release = done; });
@@ -357,7 +381,10 @@ try {
     const result = { name, status: "running", started: new Date().toISOString() }; report.cases.push(result);
     let deadline;
     try {
-      const action = name === "seek" || name === "legacy" ? seekChecks(page, name === "legacy") : name === "stall" ? stallCheck(page) : name === "decode" ? decodeCheck(page) : name === "mms" ? managedMediaCheck(page) : lifecycleCheck(page);
+      const action = name === "resume" ? resumeCheck(page)
+        : name === "seek" || name === "legacy" ? seekChecks(page, name === "legacy")
+        : name === "stall" ? stallCheck(page) : name === "decode" ? decodeCheck(page)
+        : name === "mms" ? managedMediaCheck(page) : lifecycleCheck(page);
       result.metrics = await Promise.race([action, new Promise((_, reject) => { deadline = setTimeout(() => reject(new Error("Scenario exceeded 45 seconds")), 45000); })]);
       assert.deepEqual(pageErrors, [], "Browser script errors");
       assert.deepEqual(externalRequests, [], "Unexpected external network requests");

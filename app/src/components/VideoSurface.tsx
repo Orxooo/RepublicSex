@@ -87,9 +87,13 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
 
     requestSeek(target, source);
     onWaiting?.();
-    if (hlsRef.current) {
+    // On VOD resume the manifest handler may already be loading this position.
+    // Restarting hls.js during metadata delivery would demux the same fragment twice.
+    const hls = hlsRef.current;
+    const prepositioned = source === "history_resume" && hls?.loadingEnabled && hls.startPosition === target;
+    if (hls && !prepositioned) {
       try {
-        hlsRef.current.startLoad(target);
+        hls.startLoad(target);
       } catch { /* ignore */ }
     }
 
