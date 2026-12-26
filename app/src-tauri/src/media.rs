@@ -13,8 +13,10 @@ use once_cell::sync::Lazy;
 use percent_encoding::{percent_decode_str, utf8_percent_encode, NON_ALPHANUMERIC};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::future::Future;
+use std::sync::{Arc, Mutex, Weak};
 use tauri::http::{Response, StatusCode};
+use tokio::sync::OnceCell;
 
 /// 本平台自定义协议的完整基址。
 ///
@@ -29,14 +31,62 @@ pub const LOCAL_ORIGIN: &str = "hg://localhost";
 const IMG_KEY: &[u8] = b"f5d965df75336270";
 const IMG_IV: &[u8] = b"97b60394abc2fbe1";
 
-static IMG_CACHE: Lazy<Mutex<HashMap<String, Arc<Vec<u8>>>>> =
-    Lazy::new(|| Mutex::new(HashMap::new()));
-static PL_CACHE: Lazy<Mutex<HashMap<String, Arc<String>>>> =
-    Lazy::new(|| Mutex::new(HashMap::new()));
-static KEY_CACHE: Lazy<Mutex<HashMap<String, (String, Arc<Vec<u8>>)>>> =
-    Lazy::new(|| Mutex::new(HashMap::new()));
-static SEG_CACHE: Lazy<Mutex<HashMap<String, (String, Arc<Vec<u8>>)>>> =
-    Lazy::new(|| Mutex::new(HashMap::new()));
+type Bytes = Arc<Vec<u8>>;
+type Segment = (String, Bytes);
+type Load<T> = OnceCell<Result<T, String>>;
+
+#[derive(Default)]
+struct Cache<T, Entries = HashMap<String, T>> {
+    entries: Entries,
+    pending: HashMap<String, Weak<Load<T>>>,
+}
+
+#[derive(Default)]
+struct Segments {
+    small: HashMap<String, Segment>,
+    large: HashMap<String, Segment>,
+}
+
+static IMG_CACHE: Lazy<Mutex<Cache<Bytes>>> = Lazy::new(Default::default);
+static PL_CACHE: Lazy<Mutex<Cache<Arc<String>>>> = Lazy::new(Default::default);
+static SEG_CACHE: Lazy<Mutex<Cache<Segment, Segments>>> = Lazy::new(Default::default);
+
+// A cancelled initializer lets another waiter take over. If all waiters leave,
+// the weak entry retains neither the response nor a running network task.
+async fn cached<T: Clone, Entries>(
+    cache: &Mutex<Cache<T, Entries>>,
+    key: &str,
+    lookup: impl FnOnce(&Entries) -> Option<T>,
+    fetch: impl Future<Output = Result<T, String>>,
+    store: impl FnOnce(&mut Entries, T),
+) -> Result<T, String> {
+    let load = {
+        let mut cache = cache.lock().unwrap();
+        if let Some(hit) = lookup(&cache.entries) {
+            return Ok(hit);
+        }
+        if let Some(active) = cache.pending.get(key).and_then(Weak::upgrade) {
+            active
+        } else {
+            cache.pending.retain(|_, entry| entry.strong_count() > 0);
+            let active = Arc::new(OnceCell::new());
+            cache.pending.insert(key.to_owned(), Arc::downgrade(&active));
+            active
+        }
+    };
+    load.get_or_init(|| async {
+        let result = fetch.await;
+        let mut cache = cache.lock().unwrap();
+        // Clearing the cache detaches old loads, including those still awaiting I/O.
+        if cache.pending.get(key).is_some_and(|entry| entry.as_ptr() == Arc::as_ptr(&load)) {
+            cache.pending.remove(key);
+            if let Ok(value) = &result {
+                store(&mut cache.entries, value.clone());
+            }
+        }
+        result
+    }).await.clone()
+}
 
 #[derive(Clone)]
 struct CdnPolicy {
@@ -93,8 +143,7 @@ const KEY_CACHE_MAX: usize = 120;
 const SEG_CACHE_MAX: usize = 36;
 const SEG_CACHE_MAX_BYTES: usize = 4 * 1024 * 1024;
 
-fn cache_put<V: Clone>(map: &Mutex<HashMap<String, V>>, key: String, val: V, max: usize) {
-    let mut m = map.lock().unwrap();
+fn cache_put<V>(m: &mut HashMap<String, V>, key: String, val: V, max: usize) {
     if m.len() >= max {
         if let Some(k) = m.keys().next().cloned() {
             m.remove(&k);
@@ -156,11 +205,18 @@ fn image_kind(buf: &[u8]) -> Option<&'static str> {
 }
 
 /// 取封面：命中缓存直接返回，否则下载并按需解密。
-pub async fn load_image(url: &str) -> Result<(String, Arc<Vec<u8>>), String> {
-    if let Some(hit) = IMG_CACHE.lock().unwrap().get(url).cloned() {
-        let kind = image_kind(&hit).unwrap_or("image/jpeg");
-        return Ok((kind.to_string(), hit));
-    }
+pub async fn load_image(url: &str) -> Result<(String, Bytes), String> {
+    let bytes = cached(
+        &IMG_CACHE,
+        url,
+        |images| images.get(url).cloned(),
+        fetch_image(url),
+        |images, bytes| cache_put(images, url.to_owned(), bytes, IMG_CACHE_MAX),
+    ).await?;
+    Ok((image_kind(&bytes).unwrap_or("image/jpeg").to_string(), bytes))
+}
+
+async fn fetch_image(url: &str) -> Result<Bytes, String> {
     let (_, bytes) = fetch_bytes(url).await?;
     let plain = if image_kind(&bytes).is_some() {
         bytes
@@ -168,10 +224,7 @@ pub async fn load_image(url: &str) -> Result<(String, Arc<Vec<u8>>), String> {
         let dec = aes_cbc_decrypt(&bytes).ok_or_else(|| "封面解密失败".to_string())?;
         strip_padding(dec)
     };
-    let kind = image_kind(&plain).unwrap_or("image/jpeg").to_string();
-    let arc = Arc::new(plain);
-    cache_put(&IMG_CACHE, url.to_string(), arc.clone(), IMG_CACHE_MAX);
-    Ok((kind, arc))
+    Ok(Arc::new(plain))
 }
 
 /* ───────────────────────── HLS ───────────────────────── */
@@ -251,18 +304,23 @@ fn rewrite_uri_attr(line: &str, prefix: &str, context: Option<&str>) -> String {
 /// 取 m3u8 并把 key / 子列表 / 分片地址改写到本地协议。
 pub async fn load_playlist(url: &str, prefix: &str, context: Option<&str>) -> Result<Arc<String>, String> {
     let cache_key = format!("{prefix}|{}|{url}", context.unwrap_or(""));
-    if let Some(hit) = PL_CACHE.lock().unwrap().get(&cache_key).cloned() {
-        return Ok(hit);
-    }
+    cached(
+        &PL_CACHE,
+        &cache_key,
+        |lists| lists.get(&cache_key).cloned(),
+        fetch_playlist(url, prefix, context),
+        |lists, text| cache_put(lists, cache_key.clone(), text, PL_CACHE_MAX),
+    ).await
+}
+
+async fn fetch_playlist(url: &str, prefix: &str, context: Option<&str>) -> Result<Arc<String>, String> {
     let headers = cdn_headers(context, url)?;
     let (_, bytes) = fetch_bytes_with_headers(url, headers.as_ref()).await?;
     let text = std::str::from_utf8(&bytes).map_err(|_| "播放列表不是 UTF-8 文本")?;
     if !text.trim_start_matches('\u{feff}').starts_with("#EXTM3U") {
         return Err("响应不是 HLS 播放列表".into());
     }
-    let arc = Arc::new(rewrite_playlist(url, text, prefix, context));
-    cache_put(&PL_CACHE, cache_key, arc.clone(), PL_CACHE_MAX);
-    Ok(arc)
+    Ok(Arc::new(rewrite_playlist(url, text, prefix, context)))
 }
 
 fn rewrite_playlist(url: &str, text: &str, prefix: &str, context: Option<&str>) -> String {
@@ -318,17 +376,29 @@ fn absolutize_uri_in_attr(base: &str, line: &str) -> String {
 }
 
 /// 加载分片或 AES Key（带内存缓存，避免拖动进度条时重复拉取同一 Key 或分片导致卡顿）。
-pub async fn load_segment(url: &str, context: Option<&str>) -> Result<(Option<String>, Arc<Vec<u8>>), String> {
-    let cache_key = format!("{}|{url}", context.unwrap_or(""));
-    if let Some((ctype, hit)) = KEY_CACHE.lock().unwrap().get(&cache_key).cloned() {
-        return Ok((Some(ctype), hit));
-    }
-    if let Some((ctype, hit)) = SEG_CACHE.lock().unwrap().get(&cache_key).cloned() {
-        return Ok((Some(ctype), hit));
-    }
+pub async fn load_segment(url: &str, context: Option<&str>) -> Result<(Option<String>, Bytes), String> {
+    let key = format!("{}|{url}", context.unwrap_or(""));
+    let (kind, bytes) = cached(
+        &SEG_CACHE,
+        &key,
+        |entries| entries.small.get(&key).or_else(|| entries.large.get(&key)).cloned(),
+        fetch_segment(url, context),
+        |entries, segment| {
+            let length = segment.1.len();
+            if length <= 65536 {
+                cache_put(&mut entries.small, key.clone(), segment, KEY_CACHE_MAX);
+            } else if length <= SEG_CACHE_MAX_BYTES {
+                cache_put(&mut entries.large, key.clone(), segment, SEG_CACHE_MAX);
+            }
+        },
+    ).await?;
+    Ok((Some(kind), bytes))
+}
+
+async fn fetch_segment(url: &str, context: Option<&str>) -> Result<Segment, String> {
     let headers = cdn_headers(context, url)?;
     let (ctype, bytes) = fetch_bytes_with_headers(url, headers.as_ref()).await?;
-    let mime = ctype.clone().unwrap_or_else(|| {
+    let mime = ctype.unwrap_or_else(|| {
         let p = url.split('?').next().unwrap_or(url).to_ascii_lowercase();
         if p.ends_with(".ts") {
             "video/mp2t".to_string()
@@ -338,22 +408,14 @@ pub async fn load_segment(url: &str, context: Option<&str>) -> Result<(Option<St
             "application/octet-stream".to_string()
         }
     });
-    let len = bytes.len();
-    let arc = Arc::new(bytes);
-    if len <= 65536 {
-        cache_put(&KEY_CACHE, cache_key, (mime.clone(), arc.clone()), KEY_CACHE_MAX);
-    } else if len <= SEG_CACHE_MAX_BYTES {
-        cache_put(&SEG_CACHE, cache_key, (mime.clone(), arc.clone()), SEG_CACHE_MAX);
-    }
-    Ok((Some(mime), arc))
+    Ok((mime, Arc::new(bytes)))
 }
 
 /// 清空封面 / 播放列表 / 分片内存缓存
 pub fn clear_caches() {
-    if let Ok(mut g) = IMG_CACHE.lock() { g.clear(); }
-    if let Ok(mut g) = PL_CACHE.lock() { g.clear(); }
-    if let Ok(mut g) = KEY_CACHE.lock() { g.clear(); }
-    if let Ok(mut g) = SEG_CACHE.lock() { g.clear(); }
+    if let Ok(mut g) = IMG_CACHE.lock() { *g = Cache::default(); }
+    if let Ok(mut g) = PL_CACHE.lock() { *g = Cache::default(); }
+    if let Ok(mut g) = SEG_CACHE.lock() { *g = Cache::default(); }
 }
 
 /* ───────────────────────── 协议响应 ───────────────────────── */
@@ -376,7 +438,7 @@ fn respond(status: u16, ctype: &str, body: Vec<u8>, cache: &str) -> Response<Vec
 fn segment_response(
     target: &str,
     ctype: Option<&str>,
-    bytes: Vec<u8>,
+    bytes: Bytes,
     origin: &str,
     context: Option<&str>,
 ) -> Response<Vec<u8>> {
@@ -403,7 +465,7 @@ fn segment_response(
     respond(
         200,
         ctype.unwrap_or("application/octet-stream"),
-        bytes,
+        Arc::unwrap_or_clone(bytes),
         "public, max-age=3600",
     )
 }
@@ -438,7 +500,7 @@ pub async fn handle(path: &str, query: &str, origin: &str) -> Response<Vec<u8>> 
     let response = match path {
         "/img" => match load_image(&target).await {
             Ok((kind, bytes)) => {
-                respond(200, &kind, bytes.as_ref().clone(), "public, max-age=86400")
+                respond(200, &kind, Arc::unwrap_or_clone(bytes), "public, max-age=86400")
             }
             Err(e) => respond(502, "text/plain", e.into_bytes(), "no-store"),
         },
@@ -446,14 +508,14 @@ pub async fn handle(path: &str, query: &str, origin: &str) -> Response<Vec<u8>> 
             Ok(text) => respond(
                 200,
                 "application/vnd.apple.mpegurl",
-                text.as_bytes().to_vec(),
+                Arc::unwrap_or_clone(text).into_bytes(),
                 "no-store",
             ),
             Err(e) => respond(502, "text/plain", e.into_bytes(), "no-store"),
         },
         "/seg" => match load_segment(&target, context).await {
             Ok((ctype, bytes)) => {
-                segment_response(&target, ctype.as_deref(), bytes.as_ref().clone(), origin, context)
+                segment_response(&target, ctype.as_deref(), bytes, origin, context)
             }
             Err(e) => respond(502, "text/plain", e.into_bytes(), "no-store"),
         },
@@ -469,6 +531,63 @@ pub async fn handle(path: &str, query: &str, origin: &str) -> Response<Vec<u8>> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn sample(
+        cache: &Mutex<Cache<u32>>,
+        key: &str,
+        fetch: impl Future<Output = Result<u32, String>>,
+    ) -> Result<u32, String> {
+        cached(
+            cache,
+            key,
+            |entries| entries.get(key).copied(),
+            fetch,
+            |entries, value| cache_put(entries, key.to_owned(), value, 4),
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn concurrent_misses_share_one_result_but_failure_does_not_poison_retries() {
+        let cache = Mutex::new(Cache::default());
+        let first = sample(&cache, "same", async {
+            tokio::task::yield_now().await;
+            Err("offline".to_string())
+        });
+        let duplicate = sample(&cache, "same", async { panic!("duplicate fetch") });
+        let (a, b) = tokio::join!(biased; first, duplicate);
+        assert_eq!(a.unwrap_err(), "offline");
+        assert_eq!(b.unwrap_err(), "offline");
+        assert_eq!(sample(&cache, "same", async { Ok(42) }).await, Ok(42));
+        assert_eq!(sample(&cache, "same", async { panic!("cached") }).await, Ok(42));
+    }
+
+    #[tokio::test]
+    async fn cancelling_the_leader_releases_the_waiter_and_other_keys_are_independent() {
+        let cache = Mutex::new(Cache::default());
+        let mut leader = Box::pin(sample(&cache, "a", std::future::pending()));
+        let mut waiter = Box::pin(sample(&cache, "a", async { Ok(2) }));
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(leader.as_mut().poll(&mut cx).is_pending());
+        assert!(waiter.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(sample(&cache, "b", async { Ok(3) }).await, Ok(3));
+        drop(leader);
+        assert_eq!(waiter.await, Ok(2));
+    }
+
+    #[tokio::test]
+    async fn late_response_cannot_overwrite_a_load_started_after_clear() {
+        let cache = Mutex::new(Cache::default());
+        let (send, receive) = tokio::sync::oneshot::channel();
+        let mut old = Box::pin(sample(&cache, "same", async { Ok(receive.await.unwrap()) }));
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(old.as_mut().poll(&mut cx).is_pending());
+        *cache.lock().unwrap() = Cache::default();
+        assert_eq!(sample(&cache, "same", async { Ok(2) }).await, Ok(2));
+        send.send(1).unwrap();
+        assert_eq!(old.await, Ok(1));
+        assert_eq!(sample(&cache, "same", async { panic!("cached") }).await, Ok(2));
+    }
 
     #[test]
     fn dateranges_keep_timing_and_scte_metadata_but_drop_external_resources() {
@@ -498,7 +617,7 @@ mod tests {
         let response = segment_response(
             "https://cdn.example/master.m3u8",
             Some("application/octet-stream"),
-            text.as_bytes().to_vec(),
+            Arc::new(text.as_bytes().to_vec()),
             LOCAL_ORIGIN,
             None,
         );
@@ -521,7 +640,7 @@ mod tests {
         let bom = segment_response(
             "https://cdn.example/list.m3u8",
             None,
-            b"\xef\xbb\xbf#EXTM3U\nsegment.ts\n".to_vec(),
+            Arc::new(b"\xef\xbb\xbf#EXTM3U\nsegment.ts\n".to_vec()),
             LOCAL_ORIGIN,
             None,
         );
