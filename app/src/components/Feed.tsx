@@ -144,9 +144,10 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
   const onTimeTick = (t: number) => {
     const v = videoRef.current?.el();
     if (v && duration > 0) {
-      for (let i = 0; i < v.buffered.length; i++) {
-        if (v.buffered.start(i) <= t + .1 && v.buffered.end(i) >= t) {
-          setBuffered(v.buffered.end(i) / duration);
+      const ranges = v.buffered;
+      for (let i = 0; i < ranges.length; i++) {
+        if (ranges.start(i) <= t + .1 && ranges.end(i) >= t) {
+          setBuffered(ranges.end(i) / duration);
           break;
         }
       }
@@ -321,6 +322,14 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     }
     selectPage();
   };
+
+  const selectQueueItem = useCallback((i: number) => {
+    if (controlsLocked || i === index) return;
+    const el = boxRef.current;
+    if (el) el.scrollTop = i * el.clientHeight;
+    setIndex(i);
+    if (i >= videoIds.length - 3) onNearEnd?.();
+  }, [controlsLocked, index, videoIds.length, onNearEnd]);
 
   const go = useCallback((delta: number) => {
     const el = boxRef.current;
@@ -777,6 +786,12 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     return base + (isLiked(curId) ? 1 : 0);
   }, [meta.like, curId, isLiked]);
 
+  // Keep every snap target in the scroll layout. Only the current page and its
+  // neighbours need images, animated placeholders or context controls.
+  const emptyPages = useMemo(() => videoIds.map(id => (
+    <section key={id} hidden={fs} className="relative w-full h-full snap-start snap-always overflow-hidden" />
+  )), [videoIds, fs]);
+
   if (!videoIds.length) {
     return <div className="absolute inset-0 bg-black flex items-center justify-center"><div className="w-9 h-9 spinner" /></div>;
   }
@@ -836,6 +851,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
       <div ref={boxRef} onScroll={onScroll} onScrollEnd={isMobile ? selectPage : undefined}
         className={`absolute inset-0 no-bar ${fs || floating ? "overflow-hidden" : "overflow-y-scroll snap-y snap-mandatory overscroll-y-contain"}`}>
         {videoIds.map((vid, i) => {
+          if (Math.abs(i - index) > 1) return emptyPages[i];
           const isActive = i === index;
           return (
             <section
@@ -962,7 +978,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                 </div>
               ) : (
                 <div className="absolute inset-0">
-                  <Img src={cards[vid]?.cover || posts[vid]?.cover || details[vid]?.cover || (isActive ? detail?.cover : "") || ""} eager={Math.abs(i - index) <= 1} />
+                  <Img src={cards[vid]?.cover || posts[vid]?.cover || details[vid]?.cover || (isActive ? detail?.cover : "") || ""} eager />
                   <div className="absolute inset-0" style={{ background: "rgba(0,0,0,.25)" }} />
                 </div>
               )}
@@ -1165,13 +1181,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     </div>
     {isDesktop && !floating && !fullscreen && !theater && panel ?
       <aside className="rs-panels">{renderPanel()}</aside> :
-      showQueue && <Queue items={queue} current={index} select={i => {
-        if (controlsLocked || i === index) return;
-        const el = boxRef.current;
-        if (el) el.scrollTop = i * el.clientHeight;
-        setIndex(i);
-        if (i >= videoIds.length - 3) onNearEnd?.();
-      }} loadMore={onNearEnd} error={queueError} />}
+      showQueue && <Queue items={queue} current={index} select={selectQueueItem} loadMore={onNearEnd} error={queueError} />}
     </div>
   );
 

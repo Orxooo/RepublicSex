@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { memo, useEffect, useRef, useState } from "react";
 import { cover } from "../api";
 import { useStore } from "../store";
 import { ICheck, IClose, IHeartF, ISparkF, IStarF } from "../icons";
@@ -141,7 +141,7 @@ export function CloseBtn({ onClick }: { onClick: () => void }) {
 }
 
 /* ——— 图片（骨架 + 渐显，自动走本地解密协议） ——— */
-export function Img({ src, alt = "", className = "", eager = false, raw = false }: {
+export const Img = memo(function Img({ src, alt = "", className = "", eager = false, raw = false }: {
   src: string; alt?: string; className?: string; eager?: boolean; raw?: boolean;
 }) {
   const [ok, setOk] = useState(false);
@@ -156,7 +156,7 @@ export function Img({ src, alt = "", className = "", eager = false, raw = false 
         className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${ok ? "opacity-100" : "opacity-0"}`} draggable={false} />}
     </div>
   );
-}
+});
 /* ——— 右侧停靠面板（桌面评论/选集） ——— */
 export function DockPanel({ open, onClose, children, width = 372 }: {
   open: boolean; onClose: () => void; children: React.ReactNode; width?: number;

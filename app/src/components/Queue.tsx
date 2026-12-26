@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useStore } from "../store";
 import type { VideoCard } from "../types";
 import { Img } from "./ui";
@@ -9,7 +9,7 @@ type Props = {
   loadMore?: () => void; error?: string;
 };
 
-export function Queue({ items, current, select, loadMore, error }: Props) {
+export const Queue = memo(function Queue({ items, current, select, loadMore, error }: Props) {
   const { history } = useStore();
   const selected = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -24,7 +24,7 @@ export function Queue({ items, current, select, loadMore, error }: Props) {
         const count = item.episode_count || item.total_episodes;
         return <button key={item.id} ref={i === current ? selected : null} aria-current={i === current ? "true" : undefined}
           className="rs-track" onClick={() => select(i)}>
-          <span className="rs-track-art">
+          <span className="rs-track-art [content-visibility:auto]">
             <Img src={item.cover} />
             {i === current && <span className="rs-playing"><IPlayF size={16} /></span>}
             {watched && watched.dur > 0 && <span className="rs-track-progress" style={{width: Math.min(100, watched.t / watched.dur * 100) + "%"}} />}
@@ -40,4 +40,4 @@ export function Queue({ items, current, select, loadMore, error }: Props) {
       {loadMore && <button className="rs-track-more" onClick={loadMore}>{error ? "加载失败，点击重试" : "加载更多"}</button>}
     </div>
   </aside>;
-}
+});
