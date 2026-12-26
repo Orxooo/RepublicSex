@@ -5,14 +5,16 @@
 <h1 align="center">RepublicSex</h1>
 
 <p align="center">
-  适用于 macOS 和 Windows x64 的第三方 HG 播放器。
+  适用于 macOS、Windows x64 和 iOS 的第三方 HG 播放器。<br>
+  <strong>不支持中国大陆网络直连。</strong>
 </p>
 
 <p align="center">
   <a href="docs/README.en.md">English</a> ·
-  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_universal.dmg">Mac 通用版</a> ·
-  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_x64-setup.exe">Windows 安装版</a> ·
-  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_x64_portable.zip">Windows 便携版</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_universal.dmg">Mac 通用版</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_x64-setup.exe">Windows 安装版</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_x64_portable.zip">Windows 便携版</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_build-3_ios_unsigned.ipa">iOS 未签名 IPA</a> ·
   <a href="https://github.com/Orxooo/RepublicSex/releases/latest">更新说明</a> ·
   <a href="app/">源码</a> ·
   <a href="docs/README.md">文档</a> ·
@@ -21,13 +23,15 @@
 
 ![深色主播放器，右侧为播放列表，底部为悬浮控制条](docs/assets/player.jpg)
 
-**RepublicSex 0.0.2** 使用 Tauri 2、React、TypeScript 和 Rust 开发。Mac 和 Windows 共用播放器、片库和三段式悬浮播放栏。
+**RepublicSex 0.0.3** 使用 Tauri 2、React、TypeScript 和 Rust 开发。三端共用播放器、片库和三段式悬浮播放栏。
 
 第三方内容服务包含成人内容，仅供成年人使用。仓库不托管影片。文档截图使用本地演示素材，片名、评分和观看记录均为示例。
 
-## 边看边选
+## 播放与切换
 
-拖动时间数字或播放栏空白处可以移动整组控件，双击复位。鼠标静止 2.2 秒后，播放栏会自动淡出。按 <kbd>H</kbd> 可以手动隐藏或恢复。
+在 **iPhone 和 iPad** 上，上下滑动可以切换影片，轻触左下角的按钮播放或暂停。点开「…」可选择 0.5× 至 2× 倍速。轻触画面可隐藏或恢复控制栏。
+
+在 **Mac 和 Windows** 上，拖动时间数字或播放栏空白处可以移动整组控件，双击复位。鼠标静止 2.2 秒后，播放栏会自动淡出。按 <kbd>H</kbd> 可以手动隐藏或恢复。
 
 在首页播放时，打开 **更多播放选项 → 悬浮小窗**，就能打开分类页并继续观看。拖动小窗底栏可以移动它，点击还原图标会回到原来的剧集和播放位置。想把视频放到其他应用上方，可以在同一菜单选择「画中画」（需要系统支持）。
 
@@ -41,7 +45,7 @@
 | 接着上次看 | 打开「我的片库」，从历史记录或收藏中选择作品，恢复集数和进度 |
 | 专心观看 | 影院模式收起片单，保留播放控制。全屏模式进一步隐藏窗口界面 |
 
-### 键盘操作
+### 桌面端键盘操作
 
 | 按键 | 功能 | 按键 | 功能 |
 | --- | --- | --- | --- |
@@ -53,13 +57,16 @@
 
 ## 下载与安装
 
+> **不支持中国大陆网络直连。** 请先确认使用播放器的设备能正常访问黄果官网和视频服务。登录建议选择「固定线路 1」。如果出现证书错误，请先检查设备网络，再输入账号密码。
+
 | 系统 | 下载 | 使用方法 |
 | --- | --- | --- |
-| macOS · Apple Silicon 或 Intel | [通用版 DMG](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_universal.dmg) | 打开磁盘映像，将 RepublicSex 拖入「应用程序」 |
-| Windows x64 | [安装版 EXE](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_x64-setup.exe) | 运行安装程序，按提示完成安装 |
-| Windows x64 | [便携版 ZIP](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_x64_portable.zip) | 解压后打开 `RepublicSex.exe`，需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) |
+| macOS · Apple Silicon 或 Intel | [通用版 DMG](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_universal.dmg) | 打开磁盘映像，将 RepublicSex 拖入「应用程序」 |
+| Windows x64 | [安装版 EXE](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_x64-setup.exe) | 运行安装程序，按提示完成安装 |
+| Windows x64 | [便携版 ZIP](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_x64_portable.zip) | 解压后打开 `RepublicSex.exe`，需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) |
+| iOS / iPadOS 17.1 及以上 | [未签名 IPA · Build 3](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_build-3_ios_unsigned.ipa) | 安装前需自行签名，可在「我的 → 设置 → 关于 RepublicSex」核对构建号 |
 
-Mac 版使用临时签名，尚未经过 Apple 公证。Windows 版未签名。两种 Windows 版本都在当前用户目录保存观看记录。[下载 SHA-256 校验文件](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/SHA256SUMS.txt)
+Mac 版使用临时签名，尚未经过 Apple 公证。Windows 版未签名。两种 Windows 版本都在当前用户目录保存观看记录。[下载 SHA-256 校验文件](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/SHA256SUMS.txt)
 
 ## 在 Mac 上从源码运行
 

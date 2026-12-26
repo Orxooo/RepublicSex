@@ -1,5 +1,7 @@
 # RepublicSex 文档
 
+> **不支持中国大陆网络直连。** [查看 macOS、Windows 和 iOS 的下载与安装说明](../README.md#下载与安装)。
+
 | 你想做什么 | 从哪里开始 |
 | --- | --- |
 | 构建 Mac、Windows 及未签名 iOS 版，运行本地测试 | [开发与测试](development.md) |

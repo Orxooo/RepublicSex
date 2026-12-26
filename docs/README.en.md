@@ -2,13 +2,15 @@
 
 <h1 align="center">RepublicSex</h1>
 
-<p align="center">A third-party HG player for macOS and Windows x64.</p>
+<p align="center">A third-party HG player for macOS, Windows x64, and iOS.<br>
+<strong>Direct connections from mainland China are not supported.</strong></p>
 
 <p align="center">
   <a href="../README.md">简体中文</a> ·
-  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_universal.dmg">Mac universal</a> ·
-  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_x64-setup.exe">Windows installer</a> ·
-  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_x64_portable.zip">Windows portable</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_universal.dmg">Mac universal</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_x64-setup.exe">Windows installer</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_x64_portable.zip">Windows portable</a> ·
+  <a href="https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_build-3_ios_unsigned.ipa">iOS unsigned IPA</a> ·
   <a href="https://github.com/Orxooo/RepublicSex/releases/latest">Release notes</a> ·
   <a href="README.md">Documentation in Chinese</a> ·
   <a href="https://github.com/Orxooo/RepublicSex/issues/new/choose">Report an issue</a>
@@ -16,13 +18,15 @@
 
 ![The dark player with a queue and floating controls](assets/player.jpg)
 
-**RepublicSex 0.0.2** is a third-party HG player for macOS and Windows x64 built with Tauri 2, React, TypeScript and Rust. The app has a Chinese interface.
+**RepublicSex 0.0.3** is a third-party HG player for macOS, Windows x64, and iOS built with Tauri 2, React, TypeScript and Rust. The app has a Chinese interface.
 
 The third-party service contains adult material. This project is intended for adults and does not host videos. Both screenshots use local demo media, fictional titles and sample viewing data.
 
-## Keep watching while you browse
+## Playback controls
 
-Drag the time display or the background to move all three control panels together. Double-click to reset their position. Press **H** to hide or restore the controls.
+**On iPhone and iPad**, swipe up or down to switch titles. Tap the bottom-left button to play or pause, or open **…** to choose a speed from 0.5× to 2×. Tap the video to hide or show the controls.
+
+**On Mac and Windows**, drag the time display or the background to move all three control panels together. Double-click to reset their position. Press **H** to hide or restore the controls.
 
 Choose the mini player under **More playback options** to browse categories without interrupting your episode. Drag the bottom bar to move the player. Restore it to return to the same episode and position. The Picture in Picture option in the same menu lets you watch over other apps where supported.
 
@@ -42,10 +46,13 @@ Choose the mini player under **More playback options** to browse categories with
 
 ## Download and install
 
-- **Mac (Apple Silicon or Intel)** — Open the [universal DMG](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_universal.dmg) and drag RepublicSex into Applications. The app is ad hoc signed and has not been notarized by Apple.
-- **Windows x64** — Run the [installer](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_x64-setup.exe) or extract the [portable ZIP](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/RepublicSex_0.0.2_x64_portable.zip) and launch `RepublicSex.exe`. The portable version requires [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Both builds are unsigned and save data in your user profile.
+> **Direct connections from mainland China are not supported.** Check that your device can reach the HG website and video service. Use Fixed Line 1 for sign-in. Resolve any certificate errors before entering your credentials.
 
-[SHA-256 checksums](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.2/SHA256SUMS.txt)
+- **Mac (Apple Silicon or Intel)** — Open the [universal DMG](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_universal.dmg) and drag RepublicSex into Applications. The app is ad hoc signed and has not been notarized by Apple.
+- **Windows x64** — Run the [installer](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_x64-setup.exe) or extract the [portable ZIP](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_x64_portable.zip) and launch `RepublicSex.exe`. The portable version requires [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Both builds are unsigned and save data in your user profile.
+- **iOS and iPadOS 17.1 or later** — Sign the [unsigned IPA, Build 3](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/RepublicSex_0.0.3_build-3_ios_unsigned.ipa) before installing it. Check the build under **我的 → 设置 → 关于 RepublicSex**.
+
+[SHA-256 checksums](https://github.com/Orxooo/RepublicSex/releases/download/v0.0.3/SHA256SUMS.txt)
 
 ## Build on macOS
 

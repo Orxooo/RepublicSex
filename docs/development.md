@@ -88,7 +88,7 @@ pnpm ios:unsigned
 
 ### iOS 构建号
 
-使用 `pnpm ios:build` 或 `pnpm ios:unsigned` 时，[构建脚本](../app/scripts/build-ios.sh)通过 [Tauri 的 iOS 配置](https://v2.tauri.app/reference/config/#iosconfig)设置 [CFBundleVersion](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion)。版本号保持独立。例如 `RepublicSex_0.0.2_build-2_ios_unsigned.ipa` 在「我的 → 设置 → 关于 RepublicSex」中显示为 `0.0.2 (Build 2)`。
+使用 `pnpm ios:build` 或 `pnpm ios:unsigned` 时，[构建脚本](../app/scripts/build-ios.sh)通过 [Tauri 的 iOS 配置](https://v2.tauri.app/reference/config/#iosconfig)设置 [CFBundleVersion](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion)。版本号保持独立。例如 `RepublicSex_0.0.3_build-3_ios_unsigned.ipa` 在「我的 → 设置 → 关于 RepublicSex」中显示为 `0.0.3 (Build 3)`。
 
 - 同一 Mac 用户的各个工作目录共用 `~/Library/Application Support/RepublicSex/ios-build-number`。首次本地构建从 1 开始，之后每次递增。编号在编译前分配，构建失败时可能跳号。
 - GitHub Actions 使用工作流运行编号和尝试次数，例如 `12.2` 表示第 12 次运行的第 2 次尝试。下载的制品与 IPA 使用相同的文件名主体。CI 和本机分别计数。
