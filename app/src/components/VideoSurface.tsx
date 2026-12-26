@@ -242,7 +242,8 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
       });
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         recoverCountRef.current = 0;
-        setReady(true);
+        // On iOS the first fragment may be buffered before WebKit has a decoded frame.
+        if (!isIos) setReady(true);
       });
       hls.on(Hls.Events.ERROR, (_e, data) => {
         if (video.error?.code === MediaError.MEDIA_ERR_DECODE) return recoverDecode();
@@ -373,7 +374,9 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
           opacity: ready ? 1 : 0,
           transform: hasTransform ? `translate3d(${panX}px, ${panY}px, 0) scale(${scale})` : "translateZ(0)",
           transformOrigin: "center center",
-          transition: isGesturing ? "opacity .25s" : "opacity .25s, transform .2s cubic-bezier(.2,0,0,1)",
+          transition: platform === "ios"
+            ? (isGesturing ? "none" : "transform .2s cubic-bezier(.2,0,0,1)")
+            : isGesturing ? "opacity .25s" : "opacity .25s, transform .2s cubic-bezier(.2,0,0,1)",
         }}
         onError={e => {
           const message = activity.nativeError(e.currentTarget);

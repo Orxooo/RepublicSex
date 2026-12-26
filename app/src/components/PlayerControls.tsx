@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { fmtTime } from "../api";
+import { fmtTime, isMobile } from "../api";
 import { useSeekInput } from "../useSeekInput";
 import { ICompress, IExpand, IEye, IEyeOff, IFloat, IMore, ILockF, INext, IPauseF, IPip, IPlayF, ITheater, IVol, IVolMute } from "../icons";
 
@@ -13,6 +13,7 @@ type Props = {
   volume: number;
   theater?: boolean;
   fullscreen?: boolean;
+  rotated?: boolean;
   visible: boolean;
   hidden: boolean;
   onHiddenChange: (hidden: boolean) => void;
@@ -50,15 +51,15 @@ const glassHighlight = {
 const clock = (s: number) => fmtTime(Math.max(0, s || 0)).padStart(5, "0");
 
 export default function PlayerControls({
-  paused, time, duration, buffered = 0, rate, muted, volume, theater = false, fullscreen = false,
+  paused, time, duration, buffered = 0, rate, muted, volume, theater = false, fullscreen = false, rotated = false,
   visible, hidden, onHiddenChange, seekEnabled = true, seekKey, nextDisabled = false, nextTitle = "下一个", onToggle, onSeek, onSeekInteraction, onRate, onMute, onVolume, onPip, onFloat, onLock, onTheater, onFullscreen, onNext,
 }: Props) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [position, setPosition] = useState({ x: 50, y: 100 });
   const drag = useRef<{ x: number; y: number } | null>(null);
   const moreRef = useRef<HTMLDivElement>(null);
-  const seek = useSeekInput({ time, duration, enabled: seekEnabled && !hidden, resetKey: seekKey, onInteraction: onSeekInteraction,
-    onSeek: (target, input) => onSeek(target, `desktop_${input}`) });
+  const seek = useSeekInput({ time, duration, rotated, enabled: seekEnabled && !hidden, resetKey: seekKey, onInteraction: onSeekInteraction,
+    onSeek: (target, input) => onSeek(target, isMobile ? "mobile_bar" : `desktop_${input}`) });
   const pct = duration ? Math.min(100, (seek.time / duration) * 100) : 0;
 
   useEffect(() => {
@@ -78,7 +79,7 @@ export default function PlayerControls({
   }, [moreOpen]);
 
   if (hidden) return (
-    <button className={`player-restore ${visible ? "" : "is-hidden"}`} title="显示播放栏 H" aria-label="显示播放栏"
+    <button className={`player-restore ${visible ? "" : "is-hidden"}`} title={isMobile ? "显示播放栏" : "显示播放栏 H"} aria-label="显示播放栏"
       onClick={() => onHiddenChange(false)}><IEye size={18} /></button>
   );
 
@@ -96,17 +97,20 @@ export default function PlayerControls({
           e.stopPropagation();
           if (!e.isPrimary || e.button !== 0 || !canDrag(e.target)) return;
           const rect = e.currentTarget.getBoundingClientRect();
-          drag.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+          drag.current = rotated
+            ? { x: e.clientY - rect.top, y: rect.right - e.clientX }
+            : { x: e.clientX - rect.left, y: e.clientY - rect.top };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={e => {
           if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
           const bar = e.currentTarget;
-          const area = bar.parentElement!.getBoundingClientRect();
+          const parent = bar.parentElement!;
+          const area = parent.getBoundingClientRect();
           const percent = (distance: number, room: number) => room > 0 ? Math.max(0, Math.min(100, 100 * distance / room)) : 50;
           setPosition({
-            x: percent(e.clientX - area.left - drag.current.x, area.width - bar.offsetWidth),
-            y: percent(e.clientY - area.top - drag.current.y, area.height - bar.offsetHeight),
+            x: percent((rotated ? e.clientY - area.top : e.clientX - area.left) - drag.current.x, parent.clientWidth - bar.offsetWidth),
+            y: percent((rotated ? area.right - e.clientX : e.clientY - area.top) - drag.current.y, parent.clientHeight - bar.offsetHeight),
           });
         }}
         onLostPointerCapture={() => { drag.current = null; }}>
@@ -137,11 +141,11 @@ export default function PlayerControls({
             <button className="player-control" aria-label={muted ? "开启声音" : "静音"} title="静音 M" onClick={onMute}>
               {muted || volume === 0 ? <IVolMute size={20} /> : <IVol size={20} />}
             </button>
-            <div className="player-volume-slider">
+            {!isMobile && <div className="player-volume-slider">
               <input aria-label="音量" type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume}
                 style={{ "--fill": `${(muted ? 0 : volume) * 100}%` } as React.CSSProperties}
                 onChange={(e) => onVolume(Number(e.target.value))} />
-            </div>
+            </div>}
           </div>
           <div className="player-more" ref={moreRef}>
             <button className="player-control" aria-label="更多播放选项" title="更多播放选项" aria-expanded={moreOpen}
@@ -168,7 +172,7 @@ export default function PlayerControls({
           <button className="player-control" aria-label={fullscreen ? "退出全屏" : "全屏"} title={fullscreen ? "退出全屏 Esc" : "全屏 F"} onClick={onFullscreen}>
             {fullscreen ? <ICompress size={19} /> : <IExpand size={19} />}
           </button>
-          <button className="player-control player-hide" aria-label="隐藏播放栏" title="隐藏播放栏 H" onClick={() => onHiddenChange(true)}>
+          <button className="player-control player-hide" aria-label="隐藏播放栏" title={isMobile ? "隐藏播放栏" : "隐藏播放栏 H"} onClick={() => onHiddenChange(true)}>
             <IEyeOff size={18} />
           </button>
         </div>

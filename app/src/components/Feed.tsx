@@ -13,8 +13,8 @@ import PlaybackLock from "./PlaybackLock";
 import { ArticlePanel, CommentsPanel, EpisodesPanel } from "./Panels";
 import { setBackHandler } from "../back";
 import {
-  IBack, IBoltF, IChevR, IChevronDown, IChevronUp, IClose, IComment, ICommentF, ICompress, IExpand, IFileText, IHeart, IHeartF,
-  ILink, IList, ILockF, IPauseF, IPlayF, ISearch, IStar, IStarF, IVol, IVolMute,
+  IBack, IBoltF, IChevR, IChevronDown, IChevronUp, IClose, IComment, ICommentF, IFileText, IHeart, IHeartF,
+  ILink, IList, ILockF, IPlayF, ISearch, IStar, IStarF,
 } from "../icons";
 
 type Props = {
@@ -124,9 +124,6 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
   const pinchRef = useRef<{
     dist0: number; midX0: number; midY0: number; scale0: number; x0: number; y0: number;
   } | null>(null);
-  /* 进度条拖动 */
-  const barScrub = useRef(false);
-  const [barPct, setBarPct] = useState<number | null>(null);
   const gesture = useRef<{
     x: number; y: number; startX: number; startY: number; t: number; timer: number | null;
     mode: "idle" | "hold" | "scrub" | "pan"; base: number; width: number; playing: boolean;
@@ -156,7 +153,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     }
     if (!active || kind === "post" || !duration || t <= 0 || (resumeRef.current?.key === playKey && t < 1)) return setTime(t);
     liveRef.current = { id: curId, ep: curEp, dur: duration, t };
-    if (!barScrub.current && gesture.current?.mode !== "scrub") {
+    if (gesture.current?.mode !== "scrub") {
       setTime(t);
     }
     const now = Date.now();
@@ -219,8 +216,6 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
 
   /* 倍速：长按 / 锁定 → 2.0x，否则用基准倍速 */
   const effRate = holdSpeed || speedLock ? 2 : rate;
-  /* 进度条显示百分比（拖动时用拖动值） */
-  const barProgress = barPct ?? (duration ? time / duration : 0);
   /* 是否为横屏视频（16:9 等宽大于高） */
   const isLandscapeVideo = vsize.w > vsize.h && vsize.h > 0;
   /* 仅当「全屏 + 横屏视频 + 手机系统视口尚未横过来 (!vpLandscape)」时才用 CSS 旋转 90° 兜底；
@@ -266,6 +261,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
   }, [isDesktop, active, setFs, keepPlayingThroughTransition]);
 
   const enterFs = () => {
+    clearTapTimer();
     keepPlayingThroughTransition();
     setClean(false);
     setFs(true);
@@ -277,6 +273,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
   };
 
   const exitFs = () => {
+    clearTapTimer();
     keepPlayingThroughTransition();
     setClean(false);
     setFs(false);
@@ -290,44 +287,40 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     }
   }, [active, fs, isLandscapeVideo, vpLandscape]);
 
-  /* 全屏切换或视口旋转后校准滚动容器 scrollTop：
-     - 进入全屏时非当前项已隐藏，当前项位于顶部 scrollTop = 0；
-     - 退出全屏回到竖屏列表时，立即将 scrollTop 重新对齐到 index * clientHeight，防止错位到其它视频封面。 */
-  useEffect(() => {
-    const el = boxRef.current;
-    if (!el) return undefined;
-    if (fs) {
-      el.scrollTop = 0;
-      return undefined;
-    }
-    const syncScroll = () => {
-      const box = boxRef.current;
-      if (!box || fs) return;
-      box.scrollTop = index * (box.clientHeight || 1);
+  // 手机上由 WebKit 完成整页吸附。只在首次定位、全屏切换或尺寸变化时调整位置。
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box || isDesktop) return;
+    const align = () => {
+      rowHeight.current = box.clientHeight;
+      const selected = box.querySelector<HTMLElement>("section[data-playing]");
+      if (selected) box.scrollTop = selected.offsetTop;
     };
-    syncScroll();
-    const raf = requestAnimationFrame(syncScroll);
-    const t1 = window.setTimeout(syncScroll, 120);
-    const t2 = window.setTimeout(syncScroll, 350);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [fs, clean, vpLandscape, index]);
+    align();
+    const observer = new ResizeObserver(() => {
+      if (box.clientHeight !== rowHeight.current) align();
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [isDesktop, fs]);
 
-  /* 滚动定位（全屏或缩放手势期间锁定索引，避免容器尺寸变化误触发翻页） */
-  const onScroll = useCallback(() => {
-    if (fs || floating || pinchRef.current) return;
-    const el = boxRef.current;
-    if (!el) return;
-    const h = el.clientHeight || 1;
-    // Resizing reports the previous pixel offset before scroll snap settles.
-    if (isDesktop && h !== rowHeight.current) return;
-    const i = Math.max(0, Math.min(videoIds.length - 1, Math.round(el.scrollTop / h)));
-    setIndex((prev) => (prev === i ? prev : i));
-    if (onNearEnd && i >= videoIds.length - 3) onNearEnd();
-  }, [videoIds.length, onNearEnd, fs, floating]);
+  const selectPage = () => {
+    const box = boxRef.current;
+    if (!box || fs || floating || pinchRef.current || !box.clientHeight || box.clientHeight !== rowHeight.current) return;
+    const next = Math.max(0, Math.min(videoIds.length - 1, Math.round(box.scrollTop / box.clientHeight)));
+    const page = box.children[next] as HTMLElement | undefined;
+    if (!page || (isMobile && Math.abs(box.scrollTop - page.offsetTop) > 1)) return;
+    if (next !== index) setIndex(next);
+    if (next >= videoIds.length - 3) onNearEnd?.();
+  };
+
+  const onScroll = () => {
+    if (isMobile) {
+      clearTapTimer();
+      if (boxRef.current && "onscrollend" in boxRef.current) return;
+    }
+    selectPage();
+  };
 
   const go = useCallback((delta: number) => {
     const el = boxRef.current;
@@ -349,17 +342,6 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     observer.observe(box);
     return () => observer.disconnect();
   }, [index, isDesktop, floating, fullscreen, theater]);
-
-  /* 初始定位 */
-  useEffect(() => {
-    const el = boxRef.current;
-    if (!el) return;
-    const raf = requestAnimationFrame(() => {
-      el.scrollTop = startIndex * (el.clientHeight || 1);
-    });
-    return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   /* 拉详情（当前 + 邻接预取） */
   useEffect(() => {
@@ -447,16 +429,8 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     setZoom({ scale: 1, x: 0, y: 0, gesturing: false });
   }, [playKey]);
 
-  /* 进出全屏时复位双指缩放并校准滚动条位置 */
   useEffect(() => {
     setZoom({ scale: 1, x: 0, y: 0, gesturing: false });
-    if (!fs && boxRef.current) {
-      const el = boxRef.current;
-      requestAnimationFrame(() => {
-        el.scrollTop = index * (el.clientHeight || 1);
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fs]);
 
   /* 音量/静音同步 */
@@ -672,6 +646,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     const g = gesture.current;
     gesture.current = null;
     if (!g) return;
+    if (cancelled) clearTapTimer();
     if (g.timer) window.clearTimeout(g.timer);
 
     if (g.mode === "hold") {
@@ -752,50 +727,6 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDesktop, videoIds.length, fs]);
 
-  /* —— 进度条拖动（直接用当前触发元素的 BoundingRect，旋转舞台下按 Y 轴换算） —— */
-  const barPctAt = (barEl: HTMLElement | null, clientX: number, clientY: number) => {
-    const r = barEl?.getBoundingClientRect();
-    if (!r) return null;
-    const span = rotated ? r.height : r.width;
-    if (!span) return null;
-    const raw = rotated ? (clientY - r.top) / span : (clientX - r.left) / span;
-    return Math.max(0, Math.min(1, raw));
-  };
-  const barSeekTo = (barEl: HTMLElement | null, clientX: number, clientY: number) => {
-    const pct = barPctAt(barEl, clientX, clientY);
-    if (pct == null) return null;
-    setBarPct(pct);
-    return pct;
-  };
-  const onBarDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    videoRef.current?.trace("seek.input.down", { input: "mobile_bar" });
-    barScrub.current = true;
-    const el = e.currentTarget as HTMLElement;
-    try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    barSeekTo(el, e.clientX, e.clientY);
-  };
-  const onBarMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!barScrub.current) return;
-    e.stopPropagation();
-    videoRef.current?.trace("seek.input.move", { input: "mobile_bar" });
-    barSeekTo(e.currentTarget as HTMLElement, e.clientX, e.clientY);
-  };
-  const onBarUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!barScrub.current) return;
-    barScrub.current = false;
-    e.stopPropagation();
-    const pct = barPctAt(e.currentTarget as HTMLElement, e.clientX, e.clientY) ?? barPct;
-    setBarPct(null);
-    if (pct != null && duration > 0) {
-      const target = Math.max(0, Math.min(duration - 0.15, pct * duration));
-      setErr("");
-      setTime(target);
-      videoRef.current?.trace("seek.input.up", { input: "mobile_bar", target });
-      videoRef.current?.seek(target, "mobile_bar");
-    }
-  };
-
   const togglePip = async () => {
     try {
       const v = videoRef.current?.el();
@@ -856,6 +787,36 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
       ? (fs || vpLandscape ? "contain" : portraitFit)
       : (vpLandscape ? "contain" : "cover");
 
+  const controls = (
+    <PlayerControls
+      paused={paused} time={time} duration={duration} buffered={buffered} rate={effRate}
+      muted={muted} volume={volume} theater={theater} fullscreen={isDesktop ? fullscreen : fs} rotated={rotated}
+      visible={active && (isMobile || !idle)} hidden={barHidden}
+      onHiddenChange={hidden => { setBarHidden(hidden); if (isDesktop) wake(); }}
+      seekEnabled={active && !controlsLocked && !!playUrl}
+      seekKey={playKey}
+      nextDisabled={!nextEpisode && index >= videoIds.length - 1}
+      nextTitle={isMobile ? (nextEpisode ? "下一集" : "下一部") : (nextEpisode ? "下一集 E" : "下一部 ↓")}
+      onToggle={() => { clearTapTimer(); videoRef.current?.toggle(); }}
+      onSeek={(t, source) => { videoRef.current?.seek(t, source); setTime(t); }}
+      onSeekInteraction={(phase, input, target, pointerTarget) => videoRef.current?.trace(`seek.input.${phase}`, { input, target, pointer_target: pointerTarget })}
+      onRate={r => { setSpeedLock(false); setRate(r); videoRef.current?.rate(r); }}
+      onMute={() => setMuted(m => !m)}
+      onVolume={setVolume}
+      onPip={togglePip}
+      onFloat={isDesktop && onFloat && !fullscreen && !theater ? () => { setPanel(null); setDescOpen(false); onFloat(); } : undefined}
+      onLock={lockControls}
+      onTheater={isDesktop ? () => setTheater(v => !v) : undefined}
+      onFullscreen={isDesktop ? toggleFull : fs ? exitFs : enterFs}
+      onNext={() => {
+        if (nextEpisode) pickEp(nextEpisode);
+        else if (isMobile && fs) {
+          setIndex(index + 1);
+          if (index + 1 >= videoIds.length - 3) onNearEnd?.();
+        } else go(1);
+      }}
+    />
+  );
   const showQueue = isDesktop && !!queue && !theater && !fullscreen && !floating;
   const showInfo = isDesktop && !theater && !fullscreen && !floating;
   return (
@@ -872,13 +833,13 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
         </div>
       )}
 
-      <div ref={boxRef} onScroll={onScroll}
+      <div ref={boxRef} onScroll={onScroll} onScrollEnd={isMobile ? selectPage : undefined}
         className={`absolute inset-0 no-bar ${fs || floating ? "overflow-hidden" : "overflow-y-scroll snap-y snap-mandatory overscroll-y-contain"}`}>
         {videoIds.map((vid, i) => {
           const isActive = i === index;
           return (
             <section
-              key={vid}
+              key={vid} data-playing={isActive ? "" : undefined}
               style={!isActive && fs ? { display: "none" } : undefined}
               className={`relative w-full h-full snap-start snap-always ${fs && isActive ? "" : "overflow-hidden"}`}>
               {isActive && (playUrl || err || (!isDesktop && fs)) ? (
@@ -941,10 +902,10 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                   {/* 暂停 / 缓冲 / 报错恢复 */}
                   {paused && !err && (!isDesktop || floating || (!idle && !barHidden)) && (
                     <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-                      <span className="w-[66px] h-[66px] rounded-lg flex items-center justify-center backdrop-blur-md"
-                        style={{ background: "rgba(0,0,0,.55)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,.12)" }}>
+                      <button className="player-center-play" aria-label="继续播放"
+                        onClick={() => { clearTapTimer(); videoRef.current?.play(); }}>
                         <IPlayF size={28} className="hg-ink ml-0.5" />
-                      </span>
+                      </button>
                     </div>
                   )}
                   {waiting && !err && !paused && (
@@ -964,16 +925,15 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                   )}
 
                   {/* 移动端：倍速状态 / 锁定提示 */}
-                  {!isDesktop && (!clean || holdSpeed) && (holdSpeed || speedLock || rate !== 1) && (
+                  {!isDesktop && (!clean || holdSpeed) && (holdSpeed || speedLock) && (
                     <button
                       onClick={() => {
                         if (speedLock) { setSpeedLock(false); toast("已解除倍速锁定", "info"); }
-                        else if (rate !== 1 && !holdSpeed) setRate(1);
                       }}
                       className={`absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3.5 h-8 rounded-lg backdrop-blur-md text-[12px] font-bold elev-2 pressable ${speedLock ? "bg-primary text-on-primary" : "hg-chip hg-gold"}`}
                       style={{ top: rotated || vpLandscape ? 14 : "calc(var(--sat, 0px) + 54px)" }}>
                       <IBoltF size={13} />
-                      {effRate}x {speedLock ? "已锁定 · 点按解除" : holdSpeed ? "倍速中 · 松开恢复" : "倍速"}
+                      {effRate}x {speedLock ? "已锁定 · 点按解除" : "倍速中 · 松开恢复"}
                     </button>
                   )}
                   {!isDesktop && holdSpeed && (
@@ -988,21 +948,6 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                   {/* 移动端：沉浸全屏控制栏（清屏 clean 模式下隐藏，单击屏幕可呼出/隐藏） */}
                   {!isDesktop && fs && !clean && !controlsLocked && (
                     <div className="mobile-full-controls">
-                      <div className="absolute right-4 z-40 flex items-center gap-2"
-                        style={{ top: rotated || vpLandscape ? 14 : 8 }}>
-                        <button onClick={() => setMuted(m => !m)} aria-label={muted ? "取消静音" : "静音"}
-                          className="hg-chip-strong rounded-lg backdrop-blur-md flex items-center justify-center pressable">
-                          {muted ? <IVolMute size={19} /> : <IVol size={19} />}
-                        </button>
-                        <button onClick={lockControls} aria-label="锁定播放控制" title="锁定播放控制" aria-pressed={false}
-                          className="hg-chip-strong w-9 h-9 rounded-lg backdrop-blur-md flex items-center justify-center pressable elev-1">
-                          <ILockF size={17} />
-                        </button>
-                        <button onClick={exitFs} aria-label="退出全屏"
-                          className="hg-chip-strong w-9 h-9 rounded-lg backdrop-blur-md flex items-center justify-center pressable elev-1">
-                          <ICompress size={18} />
-                        </button>
-                      </div>
                       {zoom.scale > 1.05 && (
                         <button
                           onClick={() => setZoom({ scale: 1, x: 0, y: 0, gesturing: false })}
@@ -1011,38 +956,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                           还原画面 ({zoom.scale.toFixed(1)}x)
                         </button>
                       )}
-                      <div className="absolute inset-x-0 bottom-14 z-30 h-7 px-4">
-                        <div className="relative h-full" style={{ touchAction: "none" }}
-                          onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp}>
-                          <div className={`absolute inset-x-0 bottom-[10px] rounded-lg transition-all ${barPct !== null ? "h-[5px]" : "h-[3px]"}`}
-                            style={{ background: "rgba(255,255,255,.3)" }}>
-                            <div className="h-full rounded-lg bg-white" style={{ width: `${barProgress * 100}%` }} />
-                          </div>
-                          {barPct !== null && (
-                            <div className="absolute left-1/2 -translate-x-1/2 -top-8 px-2.5 py-1 rounded-md hg-chip-strong backdrop-blur-md text-[12px] font-bold tabular-nums whitespace-nowrap">
-                              {fmtTime(barPct * (duration || 0))} / {fmtTime(duration)}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      <div className="absolute inset-x-0 bottom-2.5 z-40 flex items-center gap-3 px-4">
-                        <button onClick={() => videoRef.current?.toggle()} aria-label={paused ? "播放" : "暂停"}
-                          className="hg-chip shrink-0 w-9 h-9 rounded-lg flex items-center justify-center pressable">
-                          {paused ? <IPlayF size={18} /> : <IPauseF size={17} />}
-                        </button>
-                        <span className="shrink-0 text-[11.5px] font-semibold hg-ink-2 tabular-nums">{fmtTime(time)}</span>
-                        <button
-                          onClick={() => {
-                            if (speedLock) { setSpeedLock(false); return; }
-                            const seq = [1, 1.25, 1.5, 2];
-                            const idx = seq.indexOf(rate);
-                            setRate(seq[(idx + 1) % seq.length]);
-                          }}
-                          className={`ml-auto shrink-0 flex items-center gap-1 px-2.5 h-8 rounded-lg text-[12px] font-bold pressable ${effRate !== 1 ? "bg-primary text-on-primary" : "hg-chip hg-ink-2"}`}>
-                          <IBoltF size={12} />{effRate}x
-                        </button>
-                        <span className="shrink-0 text-[11.5px] hg-ink-4 tabular-nums">{fmtTime(duration)}</span>
-                      </div>
+                      {controls}
                     </div>
                   )}
                 </div>
@@ -1064,54 +978,6 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                 </div>
               )}
 
-              {/* 渐变压暗，保证文字可读（清屏模式下不加压暗遮罩，只显示纯视频内容） */}
-              {!fs && !clean && !isDesktop && (
-                <div className="absolute inset-0 pointer-events-none"
-                  style={{ background: "linear-gradient(0deg, rgba(8,11,15,.86) 0, rgba(11,14,20,.18) 26%, transparent 48%)" }} />
-              )}
-
-              {/* 竖屏下观看横屏视频：快捷「放大铺满 / 完整显示 / 全屏横屏」与双指缩放复位按钮 */}
-              {isActive && !fs && !clean && !isDesktop && (isLandscapeVideo || zoom.scale > 1.05) && (
-                <div
-                  className="mobile-fit absolute left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
-                  {isLandscapeVideo && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (zoom.scale > 1.05) {
-                            setZoom({ scale: 1, x: 0, y: 0, gesturing: false });
-                            setPortraitFit("contain");
-                          } else {
-                            setPortraitFit((f) => (f === "contain" ? "cover" : "contain"));
-                          }
-                        }}
-                        className="hg-chip-strong backdrop-blur-md px-3 h-7 rounded-lg text-[11.5px] font-semibold flex items-center gap-1.5 pressable elev-1">
-                        {zoom.scale > 1.05
-                          ? `还原缩放 (${zoom.scale.toFixed(1)}x)`
-                          : portraitFit === "contain"
-                            ? "放大铺满"
-                            : "完整适应"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={enterFs}
-                        className="hg-chip-strong backdrop-blur-md px-3 h-7 rounded-lg text-[11.5px] font-semibold flex items-center gap-1 pressable elev-1">
-                        <IExpand size={12} />横屏全屏
-                      </button>
-                    </>
-                  )}
-                  {!isLandscapeVideo && zoom.scale > 1.05 && (
-                    <button
-                      type="button"
-                      onClick={() => setZoom({ scale: 1, x: 0, y: 0, gesturing: false })}
-                      className="hg-chip-strong backdrop-blur-md px-3 h-7 rounded-lg text-[11.5px] font-semibold flex items-center gap-1 pressable elev-1">
-                      还原画面 ({zoom.scale.toFixed(1)}x)
-                    </button>
-                  )}
-                </div>
-              )}
-
               {/* 顶部 */}
               {!fs && !clean && mode === "context" ? (
                 isDesktop ? (
@@ -1124,102 +990,51 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
                   <div className="absolute inset-x-0 z-20 flex items-center gap-2 px-2.5" style={{ top: "calc(var(--sat, 0px) + 8px)", paddingRight: 148 }}>
                     <button onClick={onBack} aria-label="返回" className="hg-chip w-9 h-9 rounded-lg flex items-center justify-center pressable elev-1"><IBack size={20} /></button>
                     <span className="text-[14.5px] font-semibold hg-ink hg-ov-shadow truncate">{title}</span>
-                    <span className="ml-auto px-2 py-0.5 rounded-lg hg-chip text-[11px] font-semibold" style={{ color: "rgba(255,255,255,.9)" }}>{index + 1} / {videoIds.length}</span>
+                    <span className="ml-auto px-2 py-0.5 rounded-lg hg-chip text-[11px] font-semibold" style={{ color: "rgba(255,255,255,.9)" }}>{i + 1} / {videoIds.length}</span>
                   </div>
                 )
               ) : null}
-
-              {/* 右侧操作栏（移动端）：收藏 / 评论 / 全屏 / 分享
-                  颜色写死不跟主题走：浅色主题下这些字必须仍是白色 */}
-              {!fs && !clean && !isDesktop && (
-                <div className="mobile-actions absolute right-3 z-20 flex flex-col items-center gap-[16px]"
-                  style={{ bottom: `calc(var(--sab, 0px) + ${bottomInset + 92}px)` }}>
-                  <button onClick={onFav} className="flex flex-col items-center gap-1 pressable" aria-pressed={isFav(curId)} aria-label="收藏">
-                    {isFav(curId) ? <IStarF size={27} className="hg-gold" /> : <IStar size={27} className="hg-ink hg-ov-shadow" />}
-                    <span className="text-[10.5px] hg-ink-2 hg-ov-shadow">收藏</span>
-                  </button>
-                  <button onClick={() => setPanel("comments")} className="flex flex-col items-center gap-1 pressable" aria-label="评论">
-                    <ICommentF size={26} className="hg-ink hg-ov-shadow" />
-                    <span className="text-[10.5px] hg-ink-2 hg-ov-shadow">评论</span>
-                  </button>
-                  <button onClick={enterFs} className="flex flex-col items-center gap-1 pressable" aria-label="全屏">
-                    <IExpand size={26} className="hg-ink hg-ov-shadow" />
-                    <span className="text-[10.5px] hg-ink-2 hg-ov-shadow">全屏</span>
-                  </button>
-                  <button onClick={shareLink} className="flex flex-col items-center gap-1 pressable" aria-label="分享">
-                    <ILink size={25} className="hg-ink hg-ov-shadow" />
-                    <span className="text-[10.5px] hg-ink-2 hg-ov-shadow">分享</span>
-                  </button>
-                </div>
-              )}
-
-              {/* 移动端：标题 + 详情标签 + 进度线（清屏 clean 模式下隐藏） */}
-              {!fs && !clean && !isDesktop && (
-                <div className="mobile-caption absolute inset-x-0 z-20" style={{ bottom: `calc(var(--sab, 0px) + ${bottomInset}px)` }}>
-                  <div className="absolute inset-x-0 bottom-0 h-[190px] pointer-events-none"
-                    style={{ background: "linear-gradient(0deg, rgba(0,0,0,.82) 0%, rgba(0,0,0,.42) 45%, transparent 100%)" }} />
-                  <p className="relative px-4 pb-2 text-[14px] font-semibold leading-snug hg-ink hg-ov-shadow clamp-2">{meta.title}</p>
-                  <div className="relative pt-1.5 pb-2">
-                    <button onClick={() => setPanel("detail")}
-                      className="px-4 flex items-center gap-0.5 text-[12px] font-medium hg-ink hg-ov-shadow pressable">
-                      详情 · 第 {curEp} 集<IChevR size={11} />
-                    </button>
-                    {isActive && (
-                      <div className="mobile-seek mx-4 mt-1.5 relative" style={{ height: 26, touchAction: "none" }}
-                        onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp}>
-                        <div className={`absolute inset-x-0 top-1/2 -translate-y-1/2 rounded-lg transition-all ${barPct !== null ? "h-[5px]" : "h-[2.5px]"}`}
-                          style={{ background: "rgba(255,255,255,.3)" }}>
-                          <div className="h-full rounded-lg bg-white"
-                            style={{ width: `${barProgress * 100}%`, transition: barPct !== null ? "none" : "width .25s linear" }} />
-                        </div>
-                        {barPct !== null && (
-                          <div className="absolute left-1/2 -translate-x-1/2 -top-8 px-2.5 py-1 rounded-md hg-chip-strong backdrop-blur-md text-[12px] font-bold tabular-nums whitespace-nowrap">
-                            {fmtTime(barPct * (duration || 0))} / {fmtTime(duration)}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
             </section>
           );
         })}
       </div>
 
+      {!isDesktop && !fs && !clean && (
+        <div className="mobile-overlay" style={{ bottom: bottomInset }}>
+          <div className="mobile-actions">
+            <button onClick={onFav} aria-pressed={isFav(curId)} aria-label="收藏">
+              {isFav(curId) ? <IStarF size={26} className="hg-gold" /> : <IStar size={26} />}收藏
+            </button>
+            <button onClick={() => setPanel("comments")} aria-label="评论"><ICommentF size={25} />评论</button>
+            <button onClick={shareLink} aria-label="分享"><ILink size={24} />分享</button>
+          </div>
+          {(isLandscapeVideo || zoom.scale > 1.05) && (
+            <button className="mobile-fit hg-chip-strong" onClick={() => {
+              if (zoom.scale > 1.05) {
+                setZoom({ scale: 1, x: 0, y: 0, gesturing: false });
+                setPortraitFit("contain");
+              } else setPortraitFit(f => f === "contain" ? "cover" : "contain");
+            }}>
+              {zoom.scale > 1.05 ? "还原缩放" : portraitFit === "contain" ? "放大铺满" : "完整适应"}
+            </button>
+          )}
+          <div className="mobile-caption">
+            <button onClick={() => setPanel("detail")} aria-label="详情">
+              <span className="truncate">{meta.title}</span><IChevR size={14} />
+            </button>
+            {kind === "video" && <button onClick={() => setPanel("episodes")} aria-label="选集">
+              <IList size={16} />第 {curEp} 集
+            </button>}
+          </div>
+          {hasVideo && !controlsLocked && controls}
+        </div>
+      )}
+
       {/* 桌面控制条 */}
       {floating && <FloatingBar paused={paused} muted={muted} title={meta.title}
         toggle={() => videoRef.current?.toggle()} mute={() => setMuted(v => !v)}
         restore={() => store.setTab("home")} dismiss={() => { videoRef.current?.pause(); onDismiss?.(); }} />}
-      {isDesktop && !floating && (
-        <PlayerControls
-          paused={paused} time={time} duration={duration} buffered={buffered} rate={rate}
-          muted={muted} volume={volume} theater={theater} fullscreen={fullscreen}
-          visible={active && !idle}
-          hidden={barHidden}
-          onHiddenChange={hidden => { setBarHidden(hidden); wake(); }}
-          seekEnabled={active && !controlsLocked}
-          seekKey={playKey}
-          nextDisabled={!episodes.some((e) => e.ep_num === curEp + 1) && index >= videoIds.length - 1}
-          nextTitle={episodes.some((e) => e.ep_num === curEp + 1) ? "下一集 E" : "下一部 ↓"}
-          onToggle={() => videoRef.current?.toggle()}
-          onSeek={(t, source) => { videoRef.current?.seek(t, source); setTime(t); }}
-          onSeekInteraction={(phase, input, target, pointerTarget) => videoRef.current?.trace(`seek.input.${phase}`, { input, target, pointer_target: pointerTarget })}
-          onRate={(r) => { setRate(r); videoRef.current?.rate(r); }}
-          onMute={() => setMuted((m) => !m)}
-          onVolume={(v) => setVolume(v)}
-          onPip={togglePip}
-          onFloat={onFloat && !fullscreen && !theater ? () => { setPanel(null); setDescOpen(false); onFloat(); } : undefined}
-          onLock={lockControls}
-          onTheater={() => setTheater((v) => !v)}
-          onFullscreen={toggleFull}
-          onNext={() => {
-            const nx = episodes.find((e) => e.ep_num === curEp + 1);
-            if (nx) pickEp(nx.ep_num);
-            else go(1);
-          }}
-        />
-      )}
+      {isDesktop && !floating && controls}
 
       {!isDesktop && (
         <>
@@ -1308,12 +1123,6 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
       </div>
       {!isDesktop && !fs && !clean && !controlsLocked && !panel && active && (
         <div className="absolute right-3 z-40 flex items-center gap-2" style={{ top: "calc(var(--sat, 0px) + 6px)" }}>
-          <button onClick={() => setMuted(m => !m)} aria-label={muted ? "取消静音" : "静音"}
-            className="hg-chip w-9 h-9 rounded-lg flex items-center justify-center pressable elev-1">
-            {muted ? <IVolMute size={17} /> : <IVol size={17} />}
-          </button>
-          <button onClick={lockControls} aria-label="锁定播放控制" title="锁定播放控制" aria-pressed={false}
-            className="hg-chip w-9 h-9 rounded-lg flex items-center justify-center pressable elev-1"><ILockF size={17} /></button>
           <button onClick={() => store.setTab("search")} aria-label="搜索"
             className="hg-chip w-9 h-9 rounded-lg flex items-center justify-center pressable elev-1"><ISearch size={18} /></button>
         </div>

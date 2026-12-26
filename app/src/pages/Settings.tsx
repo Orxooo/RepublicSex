@@ -217,7 +217,7 @@ export default function Settings({ onBack }: { onBack: () => void; wide: boolean
             </div>
           </div>
           <p className="mt-5 text-sm text-on leading-relaxed">{isIos
-            ? "适用于 iOS 的第三方 HG 播放器。上下滑动切换影片，双击播放或暂停，长按可加速播放。"
+            ? "适用于 iOS 的第三方 HG 播放器。上下滑动切换影片，轻触左下角播放或暂停，在「更多播放选项」中选择倍速。轻触画面可隐藏或恢复控制栏。"
             : "适用于 macOS 和 Windows x64 的第三方 HG 播放器，支持悬浮小窗、三段式播放栏和本地续播。"}基于 HGhub 开发，仅限非商业用途。</p>
           <div className="mt-3 divide-y divide-s4">
             {[
