@@ -60,7 +60,7 @@ pnpm app:dev
 
 Run `pnpm app:build --bundles app` to create an ad hoc signed, unnotarized app at `src-tauri/target/release/bundle/macos/RepublicSex.app`. Use the Tauri development command for playback. The browser-only server lacks native media commands.
 
-For iOS 17.1 or later, install Xcode, XcodeGen, libimobiledevice and CocoaPods. Run `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` and `pnpm ios:unsigned` from `app/`. The IPA in `src-tauri/gen/apple/build/unsigned/` needs signing before installation.
+For iOS 17.1 or later, install Xcode, XcodeGen, libimobiledevice and CocoaPods. Run `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` and `pnpm ios:unsigned` from `app/`. The IPA in `src-tauri/gen/apple/build/unsigned/` needs signing before installation. The filename and the About screen include the iOS build number. Local builds increment a per-user counter using Python 3. GitHub Actions uses the workflow run number and attempt, such as `12.2`.
 
 ## Privacy and contributions
 

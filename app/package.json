@@ -25,7 +25,7 @@
     "ios:init": "tauri ios init",
     "ios:icons": "cp src-tauri/icons/ios/*.png src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/",
     "ios:dev": "pnpm ios:icons && tauri ios dev",
-    "ios:build": "tauri ios build",
+    "ios:build": "bash scripts/build-ios.sh",
     "ios:unsigned": "bash scripts/build-ios-unsigned.sh"
   },
   "dependencies": {

@@ -77,7 +77,7 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- --ignored net:
 
 ## 构建未签名的 iOS 版
 
-在 Mac 上安装完整的 Xcode、Rust、Node.js 和 pnpm，准备好 XcodeGen、libimobiledevice 和 CocoaPods。完成前面的 `pnpm install --frozen-lockfile` 后，在 `app/` 目录执行以下命令。
+在 Mac 上安装完整的 Xcode、Rust、Node.js 和 pnpm，准备好 Python 3、XcodeGen、libimobiledevice 和 CocoaPods。完成前面的 `pnpm install --frozen-lockfile` 后，在 `app/` 目录执行以下命令。
 
 ```sh
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
@@ -85,6 +85,15 @@ pnpm ios:unsigned
 ```
 
 [打包脚本](../app/scripts/build-ios-unsigned.sh) 首次运行时初始化 Xcode 工程，随后构建 ARM64 发行版。IPA、许可证和图标署名保存在 `src-tauri/gen/apple/build/unsigned/`。[iOS 构建工作流](../.github/workflows/build-ios.yml) 使用同一条命令。安装到 iPhone 或 iPad 前需要自行签名。
+
+### iOS 构建号
+
+使用 `pnpm ios:build` 或 `pnpm ios:unsigned` 时，[构建脚本](../app/scripts/build-ios.sh)通过 [Tauri 的 iOS 配置](https://v2.tauri.app/reference/config/#iosconfig)设置 [CFBundleVersion](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion)。版本号保持独立。例如 `RepublicSex_0.0.2_build-2_ios_unsigned.ipa` 在「我的 → 设置 → 关于 RepublicSex」中显示为 `0.0.2 (Build 2)`。
+
+- 同一 Mac 用户的各个工作目录共用 `~/Library/Application Support/RepublicSex/ios-build-number`。首次本地构建从 1 开始，之后每次递增。编号在编译前分配，构建失败时可能跳号。
+- GitHub Actions 使用工作流运行编号和尝试次数，例如 `12.2` 表示第 12 次运行的第 2 次尝试。下载的制品与 IPA 使用相同的文件名主体。CI 和本机分别计数。
+
+### iOS 运行和验证
 
 最低系统版本为 iOS / iPadOS 17.1。iPhone 从 [WebKit 17.1](https://webkit.org/blog/14735/webkit-features-in-safari-17-1/) 开始提供播放器使用的 Managed Media Source。视频通过应用内的媒体代理加载，目录、选集和续播与桌面版共用代码。
 

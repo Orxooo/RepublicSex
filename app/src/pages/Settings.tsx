@@ -9,6 +9,8 @@ import { copyPlaybackLog, initPlaybackLog, setPlaybackLog, usePlaybackLog } from
 import { IBack, IBoltF, IBroom, IChevR, IHeart, IInfo, ILink, ILockF, IMoon, IRefresh, ISun, IVolMute, Logo } from "../icons";
 import "../library.css";
 
+const versionLabel = __APP_BUILD__ ? `${APP_VERSION} (Build ${__APP_BUILD__})` : APP_VERSION;
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="lib-setting-section">
@@ -110,7 +112,7 @@ export default function Settings({ onBack }: { onBack: () => void; wide: boolean
                   <span className="lib-setting-symbol"><IRefresh size={16} /></span>
                   <div className="flex-1 min-w-0">
                     <div className="text-[14px] text-on">检查更新</div>
-                    <div className="text-xs text-mut">{checking ? "检查中…" : `当前版本 ${APP_VERSION}`}</div>
+                    <div className="text-xs text-mut">{checking ? "检查中…" : `当前版本 ${versionLabel}`}</div>
                   </div>
                   <IChevR size={15} className="text-mut" />
                 </button>
@@ -213,7 +215,7 @@ export default function Settings({ onBack }: { onBack: () => void; wide: boolean
             <Logo size={56} />
             <div>
               <h2 className="text-xl font-bold">RepublicSex</h2>
-              <p className="text-sm text-mut">版本 {APP_VERSION}</p>
+              <p className="text-sm text-mut">版本 {versionLabel}</p>
             </div>
           </div>
           <p className="mt-5 text-sm text-on leading-relaxed">{isIos

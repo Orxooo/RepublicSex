@@ -41,10 +41,14 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build the unsigned iOS package
+        id: package
         run: pnpm ios:unsigned
 
       - uses: actions/upload-artifact@v4
         with:
-          name: RepublicSex-iOS-unsigned
-          path: app/src-tauri/gen/apple/build/unsigned/*
+          name: ${{ steps.package.outputs.artifact }}
+          path: |
+            app/src-tauri/gen/apple/build/unsigned/${{ steps.package.outputs.artifact }}.ipa
+            app/src-tauri/gen/apple/build/unsigned/LICENSE
+            app/src-tauri/gen/apple/build/unsigned/phosphor-icons.txt
           if-no-files-found: error

@@ -14,6 +14,7 @@ export default defineConfig({
   // 版本号只维护 package.json（CI 会按 tag 改写它），界面里的版本由这里注入，避免写死后漂移
   define: {
     __APP_VERSION__: JSON.stringify(version),
+    __APP_BUILD__: JSON.stringify(process.env.REPUBLICSEX_IOS_BUILD ?? ""),
   },
   server: {
     port: 1420,
