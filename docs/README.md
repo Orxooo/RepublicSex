@@ -1,6 +1,6 @@
 # RepublicSex 文档
 
-> **不支持中国大陆网络直连。** [查看 macOS、Windows 和 iOS 的下载与安装说明](../README.md#下载与安装)。
+> **不支持中国大陆网络直连。** [查看 macOS、Windows、iOS 和 Android 的下载与安装说明](../README.md#下载与安装)。
 
 | 你想做什么 | 从哪里开始 |
 | --- | --- |
