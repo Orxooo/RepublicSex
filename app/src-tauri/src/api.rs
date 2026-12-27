@@ -319,6 +319,22 @@ pub async fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> 
         .map_err(|e| e.to_string())
 }
 
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn android_player_mode(
+    player: State<'_, tauri::plugin::PluginHandle<tauri::Wry>>,
+    fullscreen: bool,
+    landscape: bool,
+) -> Result<(), String> {
+    player
+        .run_mobile_plugin_async(
+            "setMode",
+            json!({ "fullscreen": fullscreen, "landscape": landscape }),
+        )
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// Request rotation on the window that owns the player.
 #[tauri::command]
 pub fn set_orientation(webview: tauri::Webview, landscape: bool) -> Result<(), String> {
@@ -405,7 +421,7 @@ async fn account_request(
     if account_base() != origin {
         return Err("线路已变化，请重新登录".into());
     }
-    #[cfg(any(target_os = "ios", target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "ios", target_os = "macos", target_os = "windows", target_os = "android"))]
     if crate::net::trusted_auth_origin(origin) {
         let app = state.app.read().ok().and_then(|handle| handle.clone())
             .ok_or("登录服务尚未就绪")?;

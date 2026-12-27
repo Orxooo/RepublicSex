@@ -236,7 +236,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     keepPlayingTimers.current = [];
     const el = videoRef.current?.el();
     const shouldPlay = el ? !el.paused : !paused;
-    if (!shouldPlay) return;
+    if (!shouldPlay || isAndroid) return;
     for (const delay of [50, 150, 300, 500, 800, 1200]) {
       const tid = window.setTimeout(() => {
         const v = videoRef.current?.el();
@@ -257,7 +257,7 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     const orientation = window.matchMedia("(orientation: landscape)");
     const onRotate = ({ matches }: MediaQueryListEvent) => {
       setVpLandscape(matches);
-      if (!active) return;
+      if (!active || (isAndroid && document.activeElement?.matches("input, textarea"))) return;
       keepPlayingThroughTransition();
       setFs(matches);
     };
@@ -265,17 +265,32 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     return () => orientation.removeEventListener("change", onRotate);
   }, [isDesktop, active, setFs, keepPlayingThroughTransition]);
 
+  const requestedLandscape = useRef(false);
   const enterFs = () => {
+    requestedLandscape.current = !vpLandscape;
     clearTapTimer();
     keepPlayingThroughTransition();
     setClean(false);
     setFs(true);
-    if (isAndroid && isLandscapeVideo) {
-      try {
-        (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.("landscape").catch(() => {});
-      } catch { /* unsupported by this WebView */ }
-    }
   };
+
+  // Android 的全屏按钮和系统返回键共用同一份播放状态。
+  const androidFullscreen = isAndroid && active && fs;
+  // 手动全屏才申请横屏，随设备自动旋转时保留系统的转回竖屏行为。
+  const androidLandscape = androidFullscreen && requestedLandscape.current && isLandscapeVideo;
+  useEffect(() => {
+    if (!androidFullscreen) {
+      requestedLandscape.current = false;
+      return;
+    }
+    invoke("android_player_mode", { fullscreen: true, landscape: androidLandscape }).catch(() => {});
+  }, [androidFullscreen, androidLandscape]);
+  useEffect(() => {
+    if (!androidFullscreen) return;
+    return () => {
+      invoke("android_player_mode", { fullscreen: false, landscape: false }).catch(() => {});
+    };
+  }, [androidFullscreen]);
 
   const exitFs = () => {
     clearTapTimer();
@@ -532,9 +547,9 @@ export default function Feed({ videoIds, queue, queueError, floating, onFloat, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, controlsLocked, floating, panel, time, index]);
 
-  /* 安卓返回键：面板打开时先关面板 */
+  // Android 弹层自行处理系统返回键。
   useEffect(() => {
-    if (!panel || !active) return;
+    if (isAndroid || !panel || !active) return;
     setBackHandler(() => { setPanel(null); return true; });
     return () => setBackHandler(null);
   }, [panel, active]);

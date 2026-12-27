@@ -1,8 +1,10 @@
+import { useAndroidBack } from "../back";
 import { useEffect } from "react";
 import { ILockF } from "../icons";
 
 /** Shield pointer input and playback shortcuts without pausing the media. */
 export default function PlaybackLock({ active, onUnlock }: { active: boolean; onUnlock: () => void }) {
+  useAndroidBack(active, onUnlock);
   useEffect(() => {
     if (!active) return;
     const block = (e: KeyboardEvent) => {

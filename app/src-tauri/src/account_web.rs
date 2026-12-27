@@ -2,15 +2,20 @@
 //! fetch client. Keep that page separate from the Tauri UI and its permissions.
 use crate::{net, network_policy};
 use serde_json::{json, Value};
+#[cfg(not(target_os = "android"))]
 use std::{cell::RefCell, time::Duration};
 use tauri::{AppHandle, Manager};
-use tokio::sync::{mpsc, Mutex};
+#[cfg(not(target_os = "android"))]
+use tokio::sync::mpsc;
+use tokio::sync::Mutex;
 
 static ACCOUNT_REQUEST: Mutex<()> = Mutex::const_new(());
+#[cfg(not(target_os = "android"))]
 thread_local! {
     static CLIENT: RefCell<Option<wry::WebView>> = const { RefCell::new(None) };
 }
 
+#[cfg(not(target_os = "android"))]
 const READY: &str = r#"
 if (window === window.top) {
   document.addEventListener("DOMContentLoaded", () => {
@@ -22,13 +27,13 @@ if (window === window.top) {
 // No script containing credentials is installed as an initialization script.
 // The native side evaluates this once, after checking the loaded origin.
 const SUBMIT: &str = r#"
-(async ({origin, method, path, body, account}) => {
+(async ({origin, method, path, body, account}, reply = message => window.ipc.postMessage(message)) => {
   if (window !== window.top || location.origin !== origin || location.pathname !== "/") return;
   try {
     if (account != null) {
       const session = window.EdgeSession;
       if (!session?.hasToken() || String(session.getUser()?.id) !== String(account)) {
-        window.ipc.postMessage("expired");
+        reply("expired");
         return;
       }
     }
@@ -38,13 +43,14 @@ const SUBMIT: &str = r#"
       body: body == null ? undefined : JSON.stringify(body)
     });
     const result = await response.json();
-    window.ipc.postMessage(JSON.stringify({status:result.status, msg:result.msg, data:result.data}));
+    reply(JSON.stringify({status:result.status, msg:result.msg, data:result.data}));
   } catch {
-    window.ipc.postMessage("failed");
+    reply("failed");
   }
 })
 "#;
 
+#[cfg(any(test, not(target_os = "android")))]
 fn site(url: &str, origin: &str) -> bool {
     url::Url::parse(url).is_ok_and(|url| {
         url.origin().ascii_serialization() == origin
@@ -54,7 +60,9 @@ fn site(url: &str, origin: &str) -> bool {
     })
 }
 
+#[cfg(not(target_os = "android"))]
 struct ClientGuard(AppHandle);
+#[cfg(not(target_os = "android"))]
 impl Drop for ClientGuard {
     fn drop(&mut self) {
         let _ = self.0.run_on_main_thread(|| {
@@ -82,6 +90,43 @@ pub async fn submit(
     }
     let target = network_policy::parse_target(origin)?;
     network_policy::resolve_target(&target, network_policy::strict_security()).await?;
+    let args = json!({ "origin":origin,"method":method,"path":path,"body":body,"account":account });
+    #[cfg(target_os = "android")]
+    let message = {
+        let host = app.state::<tauri::plugin::PluginHandle<tauri::Wry>>();
+        let result: Value = host
+            .run_mobile_plugin_async("account", json!({ "request": args, "submit": SUBMIT }))
+            .await
+            .map_err(|error| error.to_string())?;
+        result["reply"].as_str().unwrap_or_default().to_owned()
+    };
+    #[cfg(not(target_os = "android"))]
+    let message = submit_webview(app, origin, target, args).await?;
+    if net::account_base() != origin {
+        return Err("线路已变化，请重新登录".into());
+    }
+    if message == "expired" {
+        return Err("登录已过期，请重新登录".into());
+    }
+    let mut result: Value =
+        serde_json::from_str(&message).map_err(|_| "账号服务没有返回有效结果")?;
+    if result["status"].as_i64() != Some(1) {
+        return Err(result["msg"]
+            .as_str()
+            .filter(|v| !v.is_empty())
+            .unwrap_or("账号请求未成功")
+            .to_owned());
+    }
+    Ok(result["data"].take())
+}
+
+#[cfg(not(target_os = "android"))]
+async fn submit_webview(
+    app: &AppHandle,
+    origin: &str,
+    target: url::Url,
+    args: Value,
+) -> Result<String, String> {
     let window = app.get_webview_window("main").ok_or("主窗口不可用")?;
     let expected = origin.to_owned();
     let allowed = expected.clone();
@@ -139,7 +184,6 @@ pub async fn submit(
     if net::account_base() != origin {
         return Err("线路已变化，请重新登录".into());
     }
-    let args = json!({ "origin":origin,"method":method,"path":path,"body":body,"account":account });
     let expected = origin.to_owned();
     let (sent, started) = tokio::sync::oneshot::channel();
     app.run_on_main_thread(move || {
@@ -161,19 +205,7 @@ pub async fn submit(
         .ok()
         .flatten()
         .ok_or("账号请求超时，请先尝试登录")?;
-    if message == "expired" {
-        return Err("登录已过期，请重新登录".into());
-    }
-    let mut result: Value =
-        serde_json::from_str(&message).map_err(|_| "账号服务没有返回有效结果")?;
-    if result["status"].as_i64() != Some(1) {
-        return Err(result["msg"]
-            .as_str()
-            .filter(|v| !v.is_empty())
-            .unwrap_or("账号请求未成功")
-            .to_owned());
-    }
-    Ok(result["data"].take())
+    Ok(message)
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-#[cfg(any(target_os = "ios", target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "ios", target_os = "macos", target_os = "windows", target_os = "android"))]
 mod account_web;
 mod api;
 mod catalog;
@@ -51,7 +51,17 @@ fn allowed_frontend_origin(origin: &str) -> bool {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(
+        tauri::plugin::Builder::<tauri::Wry>::new("android-host")
+            .setup(|app, api| {
+                app.manage(api.register_android_plugin("com.hghub.huangguo", "AndroidHostPlugin")?);
+                Ok(())
+            })
+            .build(),
+    );
+    builder
         .plugin(
             tauri_plugin_opener::Builder::new()
                 .open_js_links_on_click(false)
@@ -154,6 +164,8 @@ pub fn run() {
             api::check_update,
             api::open_url,
             api::set_orientation,
+            #[cfg(target_os = "android")]
+            api::android_player_mode,
             api::api_login,
             api::api_register,
             api::api_logout,

@@ -103,4 +103,30 @@ pnpm ios:unsigned
 
 ## Android
 
-在 `app/` 目录执行 `pnpm android:init` 生成工程，再运行 `pnpm android:dev`。构建脚本和依赖版本见 [package.json](../app/package.json)。手动构建任务见 [GitHub Actions 配置](../.github/workflows/)。
+安卓版本沿用移动端界面、hls.js 和 Rust 媒体代理。最低安装版本为 Android 7.0（API 24）。实际播放依赖系统 WebView 的 Media Source 和视频解码能力，建议先更新 Android System WebView。
+
+### 构建 ARM64 调试版
+
+准备 JDK、Android SDK Command-line Tools、Rust 和 pnpm。以下示例使用 macOS 的 SDK 默认目录，在 `app/` 下执行。
+
+```sh
+export JAVA_HOME="$(/usr/libexec/java_home)"
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+
+sdkmanager --licenses
+sdkmanager "platform-tools" "platforms;android-36" "platforms;android-37.0" "build-tools;37.0.0" "ndk;28.2.13676358"
+rustup target add aarch64-linux-android
+pnpm install --frozen-lockfile
+pnpm android:init --ci --skip-targets-install
+CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_STRIP=symbols pnpm android:build --ci --apk --debug --target aarch64
+```
+
+APK 输出到 `src-tauri/gen/android/app/build/outputs/apk/`。日常开发可在已有模拟器上运行 `pnpm android:dev`。修改原生代码时编辑 [AndroidHostPlugin.kt](../app/src-tauri/android/AndroidHostPlugin.kt)，开发与构建命令会自动同步插件和应用图标到生成目录。[Android 构建工作流](../.github/workflows/build-android.yml) 分别生成 ARM64、ARMv7 和 x86_64 安装包，发行签名依赖仓库配置的密钥。
+
+### 运行检查
+
+- 在首页播放横向视频，切换全屏、拖动进度并调整倍速。使用系统返回手势，确认先关闭已打开的菜单，再退出全屏，播放位置保持不变。
+- 分别在播放和暂停时切到后台再返回，确认只有原先播放中的视频恢复播放。
+- 打开搜索或登录，检查软键盘、状态栏和底部导航栏是否遮挡输入框与按钮。打开「我的 → 设置 → 关于 RepublicSex」，按返回键应先关闭弹窗，再返回片库。

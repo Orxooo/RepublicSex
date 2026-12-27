@@ -1,6 +1,6 @@
 {
   "name": "republicsex",
-  "description": "A short drama player for macOS, Windows and iOS with HLS playback and local watch history",
+  "description": "A short drama player for macOS, Windows, iOS and Android with HLS playback and local watch history",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Orxooo/RepublicSex.git"
@@ -19,7 +19,7 @@
     "app:dev": "tauri dev",
     "app:build": "tauri build",
     "android:init": "tauri android init",
-    "android:icons": "node scripts/sync-android-icons.mjs",
+    "android:icons": "node scripts/sync-android.mjs",
     "android:dev": "tauri android dev",
     "android:build": "tauri android build",
     "ios:init": "tauri ios init",

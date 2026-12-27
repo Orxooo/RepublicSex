@@ -1,14 +1,24 @@
-import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from "react";
 import type Hls from "hls.js";
-import { isIos, isMacos } from "./api";
+import { isAndroid, isIos, isMacos } from "./api";
 
 const waitForCanPlay = isIos || isMacos;
+
+function subscribeVisibility(notify: () => void) {
+  if (!isAndroid) return () => {};
+  document.addEventListener("visibilitychange", notify);
+  return () => document.removeEventListener("visibilitychange", notify);
+}
+
+const foreground = () => !isAndroid || !document.hidden;
 
 /** Keep asynchronous autoplay and error recovery subject to the latest page activity. */
 export function usePlaybackActivity(
   videoRef: RefObject<HTMLVideoElement | null>, hlsRef: RefObject<Hls | null>,
   { active, autoPlay, src, trace }: { active: boolean; autoPlay: boolean; src: string; trace: (event: string, data?: Record<string, unknown>) => void },
 ) {
+  const visible = useSyncExternalStore(subscribeVisibility, foreground);
+  active = active && visible;
   const latest = useRef({ active, trace }); latest.current = { active, trace };
   const wanted = useRef(autoPlay);
   const mounted = useRef(true);
@@ -83,7 +93,7 @@ export function usePlaybackActivity(
     return () => { mounted.current = false; v.removeEventListener("play", guard); v.removeEventListener("playing", guard); v.pause(); };
   }, []);
   const nativeError = (video: HTMLVideoElement) => {
-    if (!isIos || hlsRef.current || !video.error) return;
+    if ((!isIos && !isAndroid) || hlsRef.current || !video.error) return;
     return video.error.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
       ? "当前系统无法播放此视频格式" : "视频加载失败，请重试";
   };

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeDevCommand": "node scripts/sync-android.mjs && pnpm dev",
+    "beforeBuildCommand": "node scripts/sync-android.mjs && pnpm build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "RepublicSex",
+        "backgroundColor": "#161519"
+      }
+    ]
+  }
+}

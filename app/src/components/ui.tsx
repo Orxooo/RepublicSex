@@ -1,3 +1,4 @@
+import { useAndroidBack } from "../back";
 import React, { memo, useEffect, useRef, useState } from "react";
 import { cover } from "../api";
 import { useStore } from "../store";
@@ -22,6 +23,7 @@ export function Avatar({ hue = 250, icon, name, size = 40, ring = false, classNa
 
 /* ——— 底部弹层 ——— */
 export function Sheet({ open, onClose, children, z = "z-40" }: { open: boolean; onClose: () => void; children: React.ReactNode; z?: string }) {
+  useAndroidBack(open, onClose);
   const [render, setRender] = useState(open);
   useEffect(() => {
     if (open) setRender(true);
@@ -43,6 +45,7 @@ export function Sheet({ open, onClose, children, z = "z-40" }: { open: boolean; 
 
 /* ——— 居中弹窗 ——— */
 export function Modal({ open, onClose, children, width = 340 }: { open: boolean; onClose: () => void; children: React.ReactNode; width?: number }) {
+  useAndroidBack(open, onClose);
   const [render, setRender] = useState(open);
   useEffect(() => {
     if (open) setRender(true);

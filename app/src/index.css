@@ -254,7 +254,7 @@ input[type="range"].hg-range::-webkit-slider-thumb { -webkit-appearance: none; w
 }
 .plat-android, .plat-ios { --gutter:10px; }
 .plat-ios:not(.is-immersive) { padding-inline:env(safe-area-inset-left) env(safe-area-inset-right); }
-.plat-ios .hg-tabbar button { min-height:44px; align-content:center; }
+:is(.plat-ios,.plat-android) .hg-tabbar button { min-height:44px; align-content:center; }
 .plat-ios :is(input,textarea):not([type=range]) { font-size:16px; }
 .mobile-full-controls {
   position:absolute; z-index:40; pointer-events:none;

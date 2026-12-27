@@ -276,13 +276,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTheaterState((prev) => (typeof v === "function" ? (v as (p: boolean) => boolean)(prev) : v));
   }, []);
 
-  useEffect(() => {
-    if (envPlatform !== "android" || !fs) return;
-    return () => {
-      try { screen.orientation?.unlock?.(); } catch { /* unsupported by this WebView */ }
-    };
-  }, [fs]);
-
   const setClean = useCallback((v: boolean | ((prev: boolean) => boolean)) => {
     setCleanState((prev) => (typeof v === "function" ? (v as (p: boolean) => boolean)(prev) : v));
   }, []);

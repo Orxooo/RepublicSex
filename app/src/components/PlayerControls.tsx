@@ -1,3 +1,4 @@
+import { useAndroidBack } from "../back";
 import { useEffect, useRef, useState } from "react";
 import { fmtTime, isMobile } from "../api";
 import { useSeekInput } from "../useSeekInput";
@@ -55,6 +56,7 @@ export default function PlayerControls({
   visible, hidden, onHiddenChange, seekEnabled = true, seekKey, nextDisabled = false, nextTitle = "下一个", onToggle, onSeek, onSeekInteraction, onRate, onMute, onVolume, onPip, onFloat, onLock, onTheater, onFullscreen, onNext,
 }: Props) {
   const [moreOpen, setMoreOpen] = useState(false);
+  useAndroidBack(visible && moreOpen, () => setMoreOpen(false));
   const [position, setPosition] = useState({ x: 50, y: 100 });
   const drag = useRef<{ x: number; y: number } | null>(null);
   const moreRef = useRef<HTMLDivElement>(null);
